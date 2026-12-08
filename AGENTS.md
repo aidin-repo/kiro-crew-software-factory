@@ -44,17 +44,64 @@ Work through this with the person. Stop at each hand-over and give them the comm
 
    A public repo or an org-owned repo stops here (README, Security model; doc 04 section 4.1). On Linux every program above should resolve to `/usr/bin`; if not, `setup-gateway.sh` will say what to move.
 
-2. **Hand over:** `scripts/install-agent.sh`, then `scripts/setup-gateway.sh`. Ask them to paste the output back. Explain any `->` line it printed: each is a `sudo ln`, `mv`, `dnf install` or `gh auth setup-git` that only they can run. Loop until it prints `Gateway ready`.
+   **Ask which repo first.** `OWNER/REPO` in every command is a placeholder; a person who pastes it literally gets `Could not resolve to a Repository with the name 'OWNER/REPO'`. Ask for the *destination* repo: the private repo where they will write issues and the agents will open PRs. This repository (the factory) is only the installer and may be public; the destination may not. If they are unsure, list candidates with `gh repo list <owner> --visibility private --limit 30`. Also ask where it is cloned locally; if nowhere, clone it under their home (for example `~/code/<repo>`), never into an agent scratch or temp directory, which is deleted.
 
-3. **Hand over:** the six webhook sources. Point them at doc 01 step 4: Settings → Webhooks → New, one source per template (`delivery-planner`, `delivery-implementer`, `delivery-reviewer`, `delivery-approver`, `delivery-scribe`, `github-worker`), signing required. Then `scripts/setup-github.sh OWNER/REPO` in their terminal, pasting each token and signing secret when prompted. Never ask them to paste a secret into the chat.
+   Clone this factory repository under their home too (for example `~/kiro-crew-software-factory`) so the commands you hand over work in their own terminal. Every `scripts/...` command must be run from that folder; `No such file or directory` on `scripts/...` means they are in the wrong directory.
 
-4. **Do:** `scripts/install-into-repo.sh /path/to/their/clone`. Then show them the printed commit commands. They open and merge that PR; the workflow only fires from the default branch. Before they merge, check three things in `.github/workflows/kiro-crew-events.yml`: the gateway port (`KIROCREW_WEBHOOK_URL` if not 5476), `KIRO_GATE_REQUIRE_CI` (set `"false"` if the repo has no CI on pull requests) and `KIRO_APPROVER_MERGE` (leave `"false"` unless the person explicitly wants the approver to merge).
+2. **Hand over:** `scripts/install-agent.sh`, then `scripts/setup-gateway.sh`. You may run `scripts/setup-gateway.sh --check` yourself first to see what is missing. Ask them to paste the output back. Explain any `->` line it printed: each is a `sudo ln`, `mv`, `dnf install` or `gh auth setup-git` that only they can run. Loop until it prints `Gateway ready`. The distro fixes are under "New machine gotchas" below; hand them over one command per code block.
 
-5. **Hand over:** `SERVICE=1 scripts/install-runner.sh OWNER/REPO` (laptop or EC2), or `scripts/install-runner.sh OWNER/REPO` then `nohup ./run.sh > runner.log 2>&1 &` in `~/actions-runner-kirocrew` (container). A runner started with plain `./run.sh` over SSH dies with the session.
+3. **Hand over:** the six webhook sources. Point them at doc 01 step 4: Settings → Webhooks → New, one source per template (`delivery-planner`, `delivery-implementer`, `delivery-reviewer`, `delivery-approver`, `delivery-scribe`, `github-worker`), signing required. If they cannot see Settings → Webhooks, it is a Feature Preview that is off on a fresh install: Settings → Developer → Feature Previews → Webhooks. Tell them each token and signing secret is shown once, so they must copy both before closing the dialog. Then `scripts/setup-github.sh OWNER/REPO` in their terminal, pasting each value when prompted (input is hidden; nothing appearing is normal). The prompts come in this order:
+
+   | # | Prompt | From webhook source | Prefix |
+   |---|---|---|---|
+   | 1, 2 | `KIROCREW_WEBHOOK_TOKEN`, `KIROCREW_WEBHOOK_SIGNING_SECRET` | `delivery-planner` | `kc_whk_`, `kc_whs_` |
+   | 3, 4 | `..._TOKEN_IMPLEMENTER`, `..._SIGNING_SECRET_IMPLEMENTER` | `delivery-implementer` | same |
+   | 5, 6 | `..._TOKEN_REVIEWER`, `..._SIGNING_SECRET_REVIEWER` | `delivery-reviewer` | same |
+   | 7, 8 | `..._TOKEN_SCRIBE`, `..._SIGNING_SECRET_SCRIBE` | `delivery-scribe` | same |
+   | 9, 10 | `..._TOKEN_APPROVER`, `..._SIGNING_SECRET_APPROVER` | `delivery-approver` | same |
+   | 11, 12 | `..._TOKEN_WORKER`, `..._SIGNING_SECRET_WORKER` | `github-worker` | same |
+
+   A lost value cannot be shown again: press Enter to skip it, delete and recreate that source, then re-run the script and press Enter for every value that is already set. Never ask them to paste a secret into the chat.
+
+4. **Do:** `scripts/install-into-repo.sh /path/to/their/clone`. Then run `git -C /path/to/their/clone status --short`. If it prints nothing, the files are already on the default branch (a reinstall on a new machine) and no PR is needed. Otherwise show them the printed commit commands; they open and merge that PR, because the workflow only fires from the default branch. Before they merge, check three things in `.github/workflows/kiro-crew-events.yml`: the gateway port (`KIROCREW_WEBHOOK_URL` if not 5476), `KIRO_GATE_REQUIRE_CI` (set `"false"` if the repo has no CI on pull requests) and `KIRO_APPROVER_MERGE` (leave `"false"` unless the person explicitly wants the approver to merge).
+
+5. **Hand over:** `SERVICE=1 scripts/install-runner.sh OWNER/REPO` (laptop or EC2), or `scripts/install-runner.sh OWNER/REPO` then `nohup ./run.sh > runner.log 2>&1 &` in `~/actions-runner-kirocrew` (container). A runner started with plain `./run.sh` over SSH dies with the session. Before handing it over, run `gh api repos/OWNER/REPO/actions/runners --jq '.runners[] | "\(.name) \(.status)"'`: if an old runner from a previous machine is listed `offline`, pass its name as the third argument (`SERVICE=1 scripts/install-runner.sh OWNER/REPO ~/actions-runner-kirocrew <old-name>`) so the new one replaces it.
 
 6. **Do:** `scripts/preflight.sh OWNER/REPO`. Every line must be PASS. Map each FAIL to the symptom table in `docs/09-lessons-and-troubleshooting.md`.
 
 7. **Ask, then do:** `CLEANUP=1 scripts/smoke-test.sh OWNER/REPO`. It takes 4 to 8 minutes and cleans up after itself. Or help them write a first real issue (doc 02 has the shape: What, Why, Acceptance) and label it `kiro-deliver`.
+
+8. **Hand over (optional):** the Software Factory dashboard app. `REPO=OWNER/REPO scripts/install-app.sh` in their terminal, then a hard reload of the dashboard (Ctrl+Shift+R / Cmd+Shift+R); it appears in the sidebar under Apps. `REPO=` is required: the app has no useful default. Check with `kirocrew app list`. Tell them to leave Settings → Security → "Trust every third-party app" off.
+
+## New machine gotchas
+
+Found while moving the factory to a fresh Amazon Linux 2023 (arm64) EC2 instance. Check for each one; do not assume a fresh box is like the last one.
+
+| Symptom | Cause | Fix (hand over) |
+|---|---|---|
+| `No match for argument: gh` from `dnf` | Amazon Linux does not package the GitHub CLI | `sudo dnf config-manager --add-repo https://cli.github.com/packages/rpm/gh-cli.repo` then `sudo dnf install -y gh` |
+| The same `dnf install` also skipped `perl-Digest-SHA` | `dnf` aborts the whole transaction when one package is missing | Re-run after `gh` resolves |
+| Only the first of several pasted lines ran | Some terminals run a multi-line paste only up to the first command that prompts or fails | Give one command per code block when sudo or prompts are involved |
+| `shasum not found` | It lives in `perl-Digest-SHA` on Amazon Linux | `sudo dnf install -y perl-Digest-SHA` |
+| `node -> /usr/local/bin/node shadows the trusted /usr/bin/node` | A Node install in `/usr/local/bin` hides the system one, and the unattended policy trusts only `/usr/bin` | Check `/usr/bin/node --version` first. Amazon Linux ships Node 18 there. If CI needs a newer major, rename the `/usr/local/bin` node/npm/npx links to `*.shadowed` and `sudo ln -sf <node-install>/bin/{node,npm,npx} /usr/bin/`. Moving the shadow alone silently drops you to Node 18 |
+| `no credential helper for github.com` | `gh auth login` was run but not `gh auth setup-git`, or `gh` moved | `gh auth setup-git` (re-run after any move of `gh`) |
+| Settings → Webhooks is missing | Webhooks is a Feature Preview, off by default | Settings → Developer → Feature Previews → Webhooks |
+| Every hop gets HTTP 401 after a move | Webhook sources belong to one gateway; the repo secrets were minted on the old machine | Create six new sources on this machine and re-run `scripts/setup-github.sh` |
+| `Libicu's dependencies is missing for Dotnet Core 6.0` from `install-runner.sh` | The Actions runner needs ICU | `sudo dnf install -y libicu`, then re-run `install-runner.sh` (`installdependencies.sh` is not needed) |
+| Old runner still listed `offline` | It was registered from the previous machine | Reuse its name as `install-runner.sh`'s third argument; the script passes `--replace` |
+| `kirocrew app install` refused from the agent | Only the dashboard owner's own process may install apps | Hand over `scripts/install-app.sh` |
+
+A previous install on another machine leaves the labels, the workflow files on the default branch and the offline runner in GitHub. Reuse them: only the webhook sources, the repository secrets, the gateway rules, the agent templates and the runner process are per machine.
+
+## Before you commit changes to this repository
+
+This repository is meant to be shared. Before committing, check that no personal or account data went in:
+
+```bash
+git diff --cached | grep -nE '\b[0-9]{12}\b|kc_wh[ks]_|ghp_|gho_|github_pat_|AKIA|ip-[0-9]+-[0-9]+|[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+'
+```
+
+It must print nothing (ignore version numbers it catches). Use `OWNER/REPO`, `~/code/REPO` and `<old-name>` style placeholders in docs, never a real repository name, account id, hostname or IP.
 
 ## Rules
 

@@ -43,7 +43,7 @@ APP_ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = Path(os.environ.get("SOFTWARE_FACTORY_DATA", APP_ROOT / "data"))
 CREW_HOME = Path(os.environ.get("KIROCREW_HOME", Path.home() / ".kiro" / "crew"))
 KIRO_SESSIONS = Path.home() / ".kiro" / "sessions"
-DEFAULT_REPO = os.environ.get("FACTORY_REPO", "aidin-repo/task-chatbot")
+DEFAULT_REPO = os.environ.get("FACTORY_REPO", "OWNER/REPO")
 CACHE_TTL = 12.0  # seconds between GitHub refreshes
 GH_TIMEOUT = 25
 

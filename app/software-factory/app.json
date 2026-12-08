@@ -42,7 +42,7 @@
     "optionalCommands": ["gh"]
   },
   "configuration": [
-    "Log in gh on the gateway host with read access to the watched repository (the default is aidin-repo/task-chatbot; change it with POST /apps/software-factory/api/config {\"repo\": \"owner/name\"}).",
+    "Log in gh on the gateway host with read access to the watched repository (set it with REPO=owner/name scripts/install-app.sh, or POST /apps/software-factory/api/config {\"repo\": \"owner/name\"}).",
     "Run the app on the same gateway that executes the webhook hops, otherwise agent runs and transcripts are not visible."
   ]
 }

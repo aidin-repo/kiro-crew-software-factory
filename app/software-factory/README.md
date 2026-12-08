@@ -76,7 +76,7 @@ After a change: `scripts/install-app.sh` again (or `npm run build` in `ui/` and
 
 ## Configuration
 
-The watched repository defaults to `aidin-repo/task-chatbot`. Change it with
+The watched repository has no real default (the placeholder is `OWNER/REPO`). Set it with
 `REPO=owner/name scripts/install-app.sh`, or write
 `~/.kiro/crew/apps/software-factory/data/config.json` as `{"repo": "owner/name"}` and
 disable/enable the app so the backend restarts. The backend port is chosen by the
