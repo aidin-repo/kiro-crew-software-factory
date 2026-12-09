@@ -30,6 +30,7 @@ This project takes that literally. GitHub labels are the queue, the state machin
 | Approve | `delivery-approver` reads spec, review, gate comment and diff through `gh`, posts a `DECISION:` | `kiro-ready-to-merge` | `kiro-approved-to-merge` or `kiro-needs-owner` |
 | Ship | You merge (or the approver does, if you set `KIRO_APPROVER_MERGE: "true"`) | | |
 | Document | `delivery-scribe` opens a docs-only PR | merged `kiro/issue-N` | |
+| Learn | `delivery-learner` proposes changes to `.github/kiro-lessons.md`; `learn-check` verifies the PR; you merge | weekly schedule | PR `kiro-learn` |
 | Watch | `delivery-auditor` reports stalls (the only thing that polls) | timer | |
 
 A fast lane still exists: label an issue `kiro-task` and `github-worker` implements the issue text directly with no spec, review or gate.

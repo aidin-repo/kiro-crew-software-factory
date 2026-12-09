@@ -12,10 +12,37 @@ One agent, one job. Every handoff is a GitHub label event. Nothing polls except 
 | pr-gate (script) | none | `kiro-ready` on a PR | Deterministic: head SHA reviewed, CI green, files in scope, rounds <= 3, spec hash | `kiro-ready-to-merge` or `kiro-parked`; on PASS the same job dispatches the approver |
 | delivery-approver | Opus | `kiro-ready-to-merge` written by the gate (dispatched by the `pr-gate` job, since a token-written label fires no event) | Reads spec, review, gate comment and diff through `gh`, checks out nothing. One `DECISION:` comment. Merges only when `KIRO_APPROVER_MERGE` is `"true"` | `kiro-approved-to-merge` or `kiro-needs-owner` |
 | delivery-scribe | Sonnet | PR merged into default branch | Docs-only PR | nothing |
+| delivery-learner | Opus | weekly `schedule` (Fri 16:00 UTC) or **Run workflow** | Reads the week's corrections and 6 months of history; proposes up to 5 changes to `.github/kiro-lessons.md` | one PR on `kiro/learn-<date>`, label `kiro-learn`; the owner merges or closes |
+| learn-check (script) | none | a PR on `kiro/learn-*` | Deterministic: only the lessons file changed, valid format, no hidden text or outside links, no lesson about a human check | pass or fail; make it a required check |
 | delivery-auditor (as the `auditor` mate) | Sonnet | timer | Lists stuck labels and failed runs | nothing (reports only) |
 | github-worker | Sonnet | `kiro-task` on an issue | Fast lane, no spec, no review | PR |
 
 The model column is the `model` field in each template (`claude-opus-5.5`, `claude-sonnet-5.5`); the roles that write or judge code get Opus, the ones that read and summarize get Sonnet. Override it per role in `templates/agent.local/` ([doc 08](08-customizing-the-agents.md)). Each role is its own webhook source on the Kiro Crew Webhooks page, routed to its own template, so a job never runs with another role's rules. Each run is an ephemeral session; the reviewer never reads the implementer's session and judges only what is on GitHub. The labels each role reads and writes are listed in [doc 02](02-how-it-works.md#the-labels).
+
+## Lessons: how the factory learns
+
+The agents keep no memory between runs. Each repository can keep lessons instead, in `.github/kiro-lessons.md` on its default branch:
+
+```markdown
+## L-001 Check what already exists before planning
+Applies to: planner
+Rule: Before writing a spec for "add X", search the code for X. If it exists, say so and ask one question.
+Why: Four theme issues asked for themes that already existed.
+Evidence: #102, #109, #113, #114
+Watch: planner holds on issues that ask for an existing feature
+Added: 2026-12-11
+Review by: 2027-03-11
+```
+
+```
+learner (weekly) -> PR on kiro/learn-<date> -> learn-check -> owner merges -> dispatcher adds that role's lessons to every message
+```
+
+- **Who writes it.** The learner proposes; only the owner's merge changes the file. `.github/` is a denied path for every delivery agent, so no agent can edit its own lessons.
+- **Who reads it.** The dispatcher, from the trusted default-branch checkout. It adds the entries whose `Applies to` names the role (or `all`) to that agent's message, under a note that lessons never override the agent's rules, the files block or the round limit. A symlink, a file over 16 KB or text GitHub does not render is not loaded.
+- **The learner's memory** is the file's git history and its own past PRs: merged means accepted, closed means rejected, and the owner's closing comment is the reason it reads next week.
+- **What the learner checks.** A theme needs two or more cases, or the owner stating a rule. It prefers removing or editing a lesson to adding one, removes lessons whose `Watch` signal kept firing or that passed `Review by` with no effect, and puts code problems under Findings and anything that would loosen a human check under Questions.
+- **Undo.** Revert the merge, or delete the file: every agent is back to its plain template.
 
 ## Watching a run
 

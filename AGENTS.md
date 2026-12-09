@@ -50,7 +50,7 @@ Work through this with the person. Stop at each hand-over and give them the comm
 
 2. **Hand over:** `scripts/install-agent.sh`, then `scripts/setup-gateway.sh`. You may run `scripts/setup-gateway.sh --check` yourself first to see what is missing. Ask them to paste the output back. Explain any `->` line it printed: each is a `sudo ln`, `mv`, `dnf install` or `gh auth setup-git` that only they can run. Loop until it prints `Gateway ready`. The distro fixes are under "New machine gotchas" below; hand them over one command per code block.
 
-3. **Hand over:** the six webhook sources. Point them at doc 01 step 4: Settings → Webhooks → New, one source per template (`delivery-planner`, `delivery-implementer`, `delivery-reviewer`, `delivery-approver`, `delivery-scribe`, `github-worker`), signing required. If they cannot see Settings → Webhooks, it is a Feature Preview that is off on a fresh install: Settings → Developer → Feature Previews → Webhooks. Tell them each token and signing secret is shown once, so they must copy both before closing the dialog. Then `scripts/setup-github.sh OWNER/REPO` in their terminal, pasting each value when prompted (input is hidden; nothing appearing is normal). The prompts come in this order:
+3. **Hand over:** the six webhook sources, plus an optional seventh for the weekly learner (`delivery-learner`, secrets `..._LEARNER`). Point them at doc 01 step 4: Settings → Webhooks → New, one source per template (`delivery-planner`, `delivery-implementer`, `delivery-reviewer`, `delivery-approver`, `delivery-scribe`, `github-worker`), signing required. If they cannot see Settings → Webhooks, it is a Feature Preview that is off on a fresh install: Settings → Developer → Feature Previews → Webhooks. Tell them each token and signing secret is shown once, so they must copy both before closing the dialog. Then `scripts/setup-github.sh OWNER/REPO` in their terminal, pasting each value when prompted (input is hidden; nothing appearing is normal). The prompts come in this order:
 
    | # | Prompt | From webhook source | Prefix |
    |---|---|---|---|
@@ -60,6 +60,7 @@ Work through this with the person. Stop at each hand-over and give them the comm
    | 7, 8 | `..._TOKEN_SCRIBE`, `..._SIGNING_SECRET_SCRIBE` | `delivery-scribe` | same |
    | 9, 10 | `..._TOKEN_APPROVER`, `..._SIGNING_SECRET_APPROVER` | `delivery-approver` | same |
    | 11, 12 | `..._TOKEN_WORKER`, `..._SIGNING_SECRET_WORKER` | `github-worker` | same |
+   | 13, 14 | `..._TOKEN_LEARNER`, `..._SIGNING_SECRET_LEARNER` | `delivery-learner` (optional) | same |
 
    A lost value cannot be shown again: press Enter to skip it, delete and recreate that source, then re-run the script and press Enter for every value that is already set. Never ask them to paste a secret into the chat.
 

@@ -80,6 +80,8 @@ LIFECYCLE_JOB_NAMES = frozenset(
         "pr-changes",
         "pr-gate",
         "pr-merged",
+        "repo-learn",
+        "learn-check",
     }
 )
 MARKER = "<!-- kiro-gate -->"

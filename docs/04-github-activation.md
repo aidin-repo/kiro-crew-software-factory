@@ -81,7 +81,8 @@ This copies the files below and prints the commit commands. It does not commit f
 | `.github/workflows/kiro-crew-events.yml` | One job per lifecycle label, all on the `kirocrew` runner; triggers on `issues: labeled` and `pull_request_target: labeled, closed` |
 | `.github/scripts/dispatch_kiro_event.py` | Validates the event, wraps GitHub text as untrusted data, signs and sends the webhook |
 | `.github/scripts/kiro_gate.py` | The deterministic merge gate, run by the `pr-gate` job with a write token |
-| `.github/scripts/tests/test_dispatch_kiro_event.py`, `test_kiro_gate.py` | Unit tests for both scripts |
+| `.github/scripts/kiro_learn_check.py` | The deterministic check for learner PRs, run by the `learn-check` job on a GitHub-hosted runner with a read-only token |
+| `.github/scripts/tests/test_dispatch_kiro_event.py`, `test_kiro_gate.py`, `test_kiro_learn_check.py` | Unit tests for the three scripts |
 | `.github/kiro-agents/*.json`, `*.md` | Optional. Copies of the agent prompts, versioned with the code; nothing reads them. The agents run from `~/.kiro/agents/` |
 
 Two settings to check before you merge:

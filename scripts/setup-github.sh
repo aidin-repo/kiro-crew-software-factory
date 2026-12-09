@@ -17,6 +17,8 @@
 #   export KIROCREW_WEBHOOK_SIGNING_SECRET_APPROVER='...'
 #   export KIROCREW_WEBHOOK_TOKEN_WORKER='...'           # github-worker source (kiro-task fast lane)
 #   export KIROCREW_WEBHOOK_SIGNING_SECRET_WORKER='...'
+#   export KIROCREW_WEBHOOK_TOKEN_LEARNER='...'          # delivery-learner source (weekly lessons PR)
+#   export KIROCREW_WEBHOOK_SIGNING_SECRET_LEARNER='...'
 #   scripts/setup-github.sh OWNER/REPO
 #
 # Any variable you leave unset is prompted for (input hidden). Press Enter at a prompt to
@@ -57,6 +59,7 @@ make_label kiro-ready              0e8a16 "Reviewer approved; the deterministic 
 make_label kiro-ready-to-merge     006b75 "Gate passed; the approver decides, or the owner may merge"
 make_label kiro-approved-to-merge  1f883d "Approver approved; the owner may merge (or it merged when enabled)"
 make_label kiro-parked             5319e7 "Gate failed or round limit reached; the owner decides"
+make_label kiro-learn              c5def5 "Weekly learner proposal for .github/kiro-lessons.md; merge, edit or close"
 
 read_secret() {
   local name="$1" value="${!1:-}"
@@ -85,6 +88,8 @@ read_secret KIROCREW_WEBHOOK_TOKEN_APPROVER
 read_secret KIROCREW_WEBHOOK_SIGNING_SECRET_APPROVER
 read_secret KIROCREW_WEBHOOK_TOKEN_WORKER
 read_secret KIROCREW_WEBHOOK_SIGNING_SECRET_WORKER
+read_secret KIROCREW_WEBHOOK_TOKEN_LEARNER
+read_secret KIROCREW_WEBHOOK_SIGNING_SECRET_LEARNER
 
 cat <<EOF
 

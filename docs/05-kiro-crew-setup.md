@@ -56,6 +56,7 @@ On the **Webhooks** page, add a source for each template that receives GitHub ev
 | `GitHub <repo> approver` | `delivery-approver` | `..._APPROVER` |
 | `GitHub <repo> scribe` | `delivery-scribe` | `..._SCRIBE` |
 | `GitHub <repo> worker` | `github-worker` | `..._WORKER` |
+| `GitHub <repo> learner` | `delivery-learner` | `..._LEARNER` (optional; without it only the weekly learner fails) |
 
 For each: **Settings** → **Webhooks** → **New**. Type the **Source** name, pick the **Agent** (type part of the template name to filter), leave **Require request signing** checked, click **Generate token**. A panel shows the **bearer token** (`kc_whk_...`) and the **signing secret** (`kc_whs_...`) once. Copy both into the matching `gh secret set` prompts from doc 04 before you click **Dismiss, I have saved**; lose them and you **Revoke** the source and create it again.
 
@@ -96,7 +97,8 @@ If an agent reports a denied tool, read its notification for the exact command a
 ## 5.6 What a webhook run does and does not keep
 
 - **Its prompt and tools** come from the template file in `~/.kiro/agents/`, read on every run. Edit the file and the next run uses it. The Webhooks Activity list shows which source, and so which template, ran each session.
-- **Each run is an ephemeral session**, destroyed afterwards. Nothing carries over between hops except what is on GitHub: the spec comment, the PR body with its spec URL and hash, the labels, the review.
+- **Each run is an ephemeral session**, destroyed afterwards. Nothing carries over between hops except what is on GitHub: the spec comment, the PR body with its spec URL and hash, the labels, the review, and the owner-approved lessons in `.github/kiro-lessons.md` ([doc 03, Lessons](03-delivery-lifecycle.md#lessons-how-the-factory-learns)).
+- **Bots do not help here.** Tested on Kiro Crew 0.15: a webhook call on a Bot's registered `hook:<store>:<id>` key starts with that Bot's lessons loaded, but the run refuses to save memory from webhook text (it is untrusted) and its memory tools answer `unknown session`. One key also allows one run at a time. Lessons therefore live in the repository, where the owner's merge is the approval.
 - **No mate dashboard fills up.** Webhook runs are not tied to any mate's standing chat or goals, even if you created a mate from the same template. Where to see the work: [doc 03, Watching a run](03-delivery-lifecycle.md#watching-a-run).
 
 ## 5.7 Operational facts

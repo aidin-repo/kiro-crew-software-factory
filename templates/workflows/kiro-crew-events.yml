@@ -13,6 +13,10 @@
 #   PR:labeled      kiro-ready               -> pr-gate         : kiro_gate.py (no agent) labels kiro-ready-to-merge / kiro-parked,
 #                                                                 then on PASS dispatches delivery-approver (mode pr-approve)
 #   PR closed+merged, head kiro/issue-N      -> pr-merged       : delivery-scribe refreshes docs
+#   schedule (Fri 16:00 UTC) / Run workflow  -> repo-learn      : delivery-learner proposes .github/kiro-lessons.md
+#                                                                 changes in one PR on kiro/learn-<date> (label kiro-learn)
+#   PR opened/synchronize, head kiro/learn-* -> learn-check     : kiro_learn_check.py (no agent) fails the PR unless it
+#                                                                 changes only the lessons file, in the allowed format
 #
 # Every job runs on YOUR machine (self-hosted runner labelled "kirocrew") and talks to the
 # Kiro Crew gateway on 127.0.0.1. Use this only in PRIVATE repositories you own.
@@ -24,6 +28,7 @@
 #   KIROCREW_WEBHOOK_TOKEN_SCRIBE / KIROCREW_WEBHOOK_SIGNING_SECRET_SCRIBE           -> delivery-scribe
 #   KIROCREW_WEBHOOK_TOKEN_APPROVER / KIROCREW_WEBHOOK_SIGNING_SECRET_APPROVER       -> delivery-approver
 #   KIROCREW_WEBHOOK_TOKEN_WORKER / KIROCREW_WEBHOOK_SIGNING_SECRET_WORKER           -> github-worker (fast lane)
+#   KIROCREW_WEBHOOK_TOKEN_LEARNER / KIROCREW_WEBHOOK_SIGNING_SECRET_LEARNER         -> delivery-learner (weekly)
 # A source's destination is fixed on the Kiro Crew Webhooks page, so a job that borrows
 # another mate's token runs AS that mate and inherits its refusals.
 name: Kiro Crew delivery lifecycle
@@ -33,6 +38,14 @@ on:
     types: [labeled]
   pull_request_target:
     types: [labeled, closed]
+  # Only for learn-check, which runs on a GitHub-hosted runner with a read-only token.
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+  # The weekly learner. Change the time here; GitHub runs schedules in UTC from the
+  # default branch only.
+  schedule:
+    - cron: "0 16 * * 5"
+  workflow_dispatch:
 
 # Default: the jobs only check out the repository. No token reaches the dispatcher.
 # The gate job alone raises this to write labels and one comment.
@@ -271,3 +284,56 @@ jobs:
           KIROCREW_WEBHOOK_TOKEN: ${{ secrets.KIROCREW_WEBHOOK_TOKEN_SCRIBE }}
           KIROCREW_WEBHOOK_SIGNING_SECRET: ${{ secrets.KIROCREW_WEBHOOK_SIGNING_SECRET_SCRIBE }}
         run: python3 "$KIRO_WORKSPACE/.github/scripts/dispatch_kiro_event.py"
+
+  repo-learn:
+    # The weekly learner. It reads the past week on GitHub and proposes changes to
+    # .github/kiro-lessons.md in one pull request; the owner's merge is what applies them.
+    # The dispatcher accepts a schedule, or a manual run started by the owner.
+    if: >-
+      (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+      && github.event.repository.owner.login == github.repository_owner
+    runs-on: [self-hosted, kirocrew]
+    timeout-minutes: 5
+    concurrency:
+      group: kiro-crew-learn
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          path: trusted-main-${{ github.run_id }}-${{ github.run_attempt }}
+          persist-credentials: false
+          # Full history: the learner reads six months of git log on the busiest files.
+          fetch-depth: 0
+      - name: Dispatch the weekly learner
+        env:
+          KIRO_MODE: repo-learn
+          KIRO_WORKSPACE: ${{ github.workspace }}/trusted-main-${{ github.run_id }}-${{ github.run_attempt }}
+          KIROCREW_WEBHOOK_TOKEN: ${{ secrets.KIROCREW_WEBHOOK_TOKEN_LEARNER }}
+          KIROCREW_WEBHOOK_SIGNING_SECRET: ${{ secrets.KIROCREW_WEBHOOK_SIGNING_SECRET_LEARNER }}
+        run: python3 "$KIRO_WORKSPACE/.github/scripts/dispatch_kiro_event.py"
+
+  learn-check:
+    # Deterministic, no agent. Fails a learner PR unless it changes only the lessons file,
+    # in the allowed format, without touching a lesson about a human check. Runs on a
+    # GitHub-hosted runner: it needs no gateway, no secrets and only a read token.
+    # Make "learn-check" a required status check on the default branch.
+    if: >-
+      github.event_name == 'pull_request'
+      && startsWith(github.event.pull_request.head.ref, 'kiro/learn-')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      # The BASE branch's copy of the check, never the PR's.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: trusted-base
+          persist-credentials: false
+      - name: Check the learner pull request
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 trusted-base/.github/scripts/kiro_learn_check.py

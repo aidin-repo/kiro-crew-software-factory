@@ -48,7 +48,7 @@ fi
 
 echo "Repository configuration"
 LABELS="$(gh label list --repo "$REPO" --limit 200 --json name --jq '.[].name' 2>/dev/null || true)"
-for label in kiro-plan kiro-deliver kiro-approved kiro-needs-owner kiro-task kiro-review kiro-changes-requested kiro-ready kiro-ready-to-merge kiro-approved-to-merge kiro-parked; do
+for label in kiro-plan kiro-deliver kiro-approved kiro-needs-owner kiro-task kiro-review kiro-changes-requested kiro-ready kiro-ready-to-merge kiro-approved-to-merge kiro-parked kiro-learn; do
   if grep -qx "$label" <<<"$LABELS"; then
     pass "label $label exists"
   else
@@ -59,6 +59,10 @@ done
 SECRETS="$(gh secret list --repo "$REPO" --json name --jq '.[].name' 2>/dev/null)"
 for name in KIROCREW_WEBHOOK_TOKEN KIROCREW_WEBHOOK_SIGNING_SECRET; do
   if grep -qx "$name" <<<"$SECRETS"; then pass "secret $name is set"; else fail "secret $name missing"; fi
+done
+# The learner is optional: without its pair the weekly job fails with 401 and nothing else does.
+for name in KIROCREW_WEBHOOK_TOKEN_LEARNER KIROCREW_WEBHOOK_SIGNING_SECRET_LEARNER; do
+  if grep -qx "$name" <<<"$SECRETS"; then pass "secret $name is set"; else warn "secret $name missing (the weekly learner will not run)"; fi
 done
 
 for path in .github/workflows/kiro-crew-events.yml .github/scripts/dispatch_kiro_event.py; do
@@ -122,7 +126,7 @@ if [[ -n "$CODE" && "$CODE" != "000" ]]; then
 else
   fail "nothing answers on 127.0.0.1:5476 (is the Kiro Crew gateway running?)"
 fi
-for template in delivery-planner.json delivery-implementer.json delivery-reviewer.json delivery-scribe.json delivery-approver.json delivery-auditor.md github-worker.json; do
+for template in delivery-planner.json delivery-implementer.json delivery-reviewer.json delivery-scribe.json delivery-approver.json delivery-learner.json delivery-auditor.md github-worker.json; do
   if [[ -f "$HOME/.kiro/agents/$template" ]]; then
     pass "agent template ~/.kiro/agents/$template present"
   else
