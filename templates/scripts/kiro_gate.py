@@ -10,6 +10,7 @@ facts GitHub can state about the PR and writes the outcome back as a label:
 Checks:
   1. HEAD    the latest `VERDICT:` review by the owner says approve and names this head SHA
   2. CI      every check run on the head SHA concluded success, neutral or skipped
+             (pending runs are waited for, up to KIRO_GATE_CI_WAIT_SECONDS, first)
   3. SCOPE   changed files are inside the spec's ```files block and outside the deny list
   4. ROUNDS  the PR has had at most MAX_REVIEW_ROUNDS `kiro-review` labels
   5. SPEC    the PR body names the spec comment and its SHA-256 matches the comment body
@@ -27,6 +28,7 @@ import os
 from pathlib import Path
 import re
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -81,6 +83,11 @@ LIFECYCLE_JOB_NAMES = frozenset(
     }
 )
 MARKER = "<!-- kiro-gate -->"
+# Pending CI is waited for, not parked. Keep the budget under the pr-gate job's
+# timeout-minutes in the workflow.
+DEFAULT_CI_WAIT_SECONDS = 600
+MAX_CI_WAIT_SECONDS = 1500
+CI_POLL_SECONDS = 20
 
 
 class GateError(RuntimeError):
@@ -127,6 +134,32 @@ def scope_violations(changed_files, allowed):
 def ci_check_runs(check_runs):
     """Check runs that belong to the code's CI, not to the delivery lifecycle itself."""
     return [c for c in check_runs if c.get("name") not in LIFECYCLE_JOB_NAMES]
+
+
+def pending_ci_runs(check_runs):
+    """CI check runs that have not finished yet (queued, in progress, or no conclusion)."""
+    return [
+        c
+        for c in ci_check_runs(check_runs)
+        if c.get("status", "completed") != "completed" or not c.get("conclusion")
+    ]
+
+
+def wait_for_ci(fetch_check_runs, budget_seconds, interval_seconds, sleep=time.sleep, clock=time.monotonic):
+    """Re-read the head's check runs until no CI run is pending or the budget is spent.
+
+    The reviewer can label `kiro-ready` while CI is still running. Without this wait the
+    gate parked a good PR as "CI: <name> is pending". Returns the last check runs read;
+    a run still pending when the budget runs out stays pending and parks the PR as before.
+    """
+    deadline = clock() + max(0, budget_seconds)
+    check_runs = fetch_check_runs()
+    while pending_ci_runs(check_runs) and clock() < deadline:
+        names = ", ".join(sorted({c.get("name") or "?" for c in pending_ci_runs(check_runs)}))
+        print("Waiting for CI to finish: {}".format(names), flush=True)
+        sleep(max(1, min(interval_seconds, deadline - clock())))
+        check_runs = fetch_check_runs()
+    return check_runs
 
 
 def latest_verdict(reviews, owner):
@@ -263,7 +296,11 @@ def gather_facts(github, pull_request, owner):
     reviews = github.paginated("/pulls/{}/reviews".format(number))
     verdict, reviewed_sha = latest_verdict(reviews, owner)
 
-    check_runs = github.request("GET", "/commits/{}/check-runs".format(head_sha)).get("check_runs", [])
+    def fetch_check_runs():
+        path = "/commits/{}/check-runs?per_page=100".format(head_sha)
+        return (github.request("GET", path) or {}).get("check_runs", [])
+
+    check_runs = wait_for_ci(fetch_check_runs, ci_wait_seconds(os.environ), CI_POLL_SECONDS)
 
     changed_files = [item["filename"] for item in github.paginated("/pulls/{}/files".format(number))]
 
@@ -295,6 +332,16 @@ def gather_facts(github, pull_request, owner):
         "spec_sha_matches": spec_sha_matches,
         "require_ci": require_ci(os.environ),
     }
+
+
+def ci_wait_seconds(environment):
+    """How long the gate waits for pending CI before deciding (KIRO_GATE_CI_WAIT_SECONDS)."""
+    raw = (environment.get("KIRO_GATE_CI_WAIT_SECONDS") or "").strip()
+    try:
+        value = int(raw) if raw else DEFAULT_CI_WAIT_SECONDS
+    except ValueError:
+        value = DEFAULT_CI_WAIT_SECONDS
+    return min(max(value, 0), MAX_CI_WAIT_SECONDS)
 
 
 def require_ci(environment):

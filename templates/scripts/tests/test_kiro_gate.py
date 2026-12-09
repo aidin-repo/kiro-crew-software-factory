@@ -327,3 +327,93 @@ def test_step_output_names_the_outcome_for_the_approver_step(tmp_path):
     assert output.read_text(encoding="utf-8") == "earlier=1\noutcome=kiro-ready-to-merge\n"
     # Outside Actions there is no file to write; the gate must not fail because of it.
     gate.write_step_output({}, "kiro-parked")
+
+
+# --- waiting for pending CI -----------------------------------------------------------
+
+
+def run(name, status="completed", conclusion="success"):
+    return {"name": name, "status": status, "conclusion": conclusion}
+
+
+class FakeClock:
+    def __init__(self):
+        self.now = 0.0
+        self.sleeps = []
+
+    def clock(self):
+        return self.now
+
+    def sleep(self, seconds):
+        self.sleeps.append(seconds)
+        self.now += seconds
+
+
+def test_pending_ci_runs_ignores_lifecycle_jobs_and_finished_runs():
+    runs = [
+        run("frontend"),
+        run("agent", status="in_progress", conclusion=None),
+        run("lint", status="queued", conclusion=None),
+        run("pr-gate", status="in_progress", conclusion=None),
+    ]
+    assert [c["name"] for c in gate.pending_ci_runs(runs)] == ["agent", "lint"]
+
+
+def test_wait_for_ci_returns_at_once_when_nothing_is_pending():
+    fake = FakeClock()
+    calls = []
+
+    def fetch():
+        calls.append(1)
+        return [run("frontend")]
+
+    assert gate.wait_for_ci(fetch, 600, 20, sleep=fake.sleep, clock=fake.clock) == [run("frontend")]
+    assert len(calls) == 1 and fake.sleeps == []
+
+
+def test_wait_for_ci_polls_until_pending_ci_finishes():
+    fake = FakeClock()
+    answers = [
+        [run("frontend"), run("agent", status="in_progress", conclusion=None)],
+        [run("frontend"), run("agent", status="in_progress", conclusion=None)],
+        [run("frontend"), run("agent")],
+    ]
+
+    def fetch():
+        return answers.pop(0)
+
+    result = gate.wait_for_ci(fetch, 600, 20, sleep=fake.sleep, clock=fake.clock)
+    assert gate.pending_ci_runs(result) == []
+    assert fake.sleeps == [20, 20]
+    passed, _ = gate.decide(facts(check_runs=result))
+    assert passed
+
+
+def test_wait_for_ci_gives_up_at_the_budget_and_the_gate_still_parks():
+    fake = FakeClock()
+
+    def fetch():
+        return [run("agent", status="in_progress", conclusion=None)]
+
+    result = gate.wait_for_ci(fetch, 50, 20, sleep=fake.sleep, clock=fake.clock)
+    assert sum(fake.sleeps) == 50
+    passed, reasons = gate.decide(facts(check_runs=result))
+    assert not passed
+    assert "CI: agent is pending" in reasons
+
+
+def test_wait_for_ci_with_zero_budget_does_not_wait():
+    fake = FakeClock()
+    result = gate.wait_for_ci(
+        lambda: [run("agent", status="queued", conclusion=None)], 0, 20, sleep=fake.sleep, clock=fake.clock
+    )
+    assert fake.sleeps == [] and gate.pending_ci_runs(result)
+
+
+def test_ci_wait_seconds_default_bounds_and_bad_values():
+    assert gate.ci_wait_seconds({}) == gate.DEFAULT_CI_WAIT_SECONDS
+    assert gate.ci_wait_seconds({"KIRO_GATE_CI_WAIT_SECONDS": "120"}) == 120
+    assert gate.ci_wait_seconds({"KIRO_GATE_CI_WAIT_SECONDS": "0"}) == 0
+    assert gate.ci_wait_seconds({"KIRO_GATE_CI_WAIT_SECONDS": "-5"}) == 0
+    assert gate.ci_wait_seconds({"KIRO_GATE_CI_WAIT_SECONDS": "99999"}) == gate.MAX_CI_WAIT_SECONDS
+    assert gate.ci_wait_seconds({"KIRO_GATE_CI_WAIT_SECONDS": "soon"}) == gate.DEFAULT_CI_WAIT_SECONDS
