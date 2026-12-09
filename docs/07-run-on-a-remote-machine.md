@@ -10,7 +10,7 @@ Everything in this package runs on **one machine**: the Kiro Crew gateway, the G
 - The runner calls the gateway on `127.0.0.1`, so the runner and the gateway share a machine (or a container network namespace).
 - The agents edit code in the runner's checkout, so they run there too.
 
-So each machine needs its own gateway, its own templates, its own **webhook sources** and its own runner. Nothing carries over from another machine, including every webhook token and signing secret: a source belongs to the gateway that minted it. If you move the pipeline to a new machine, create five new sources there and re-run `scripts/setup-github.sh`, or every hop gets HTTP 401. One machine per repository.
+So each machine needs its own gateway, its own templates, its own **webhook sources** and its own runner. Nothing carries over from another machine, including every webhook token and signing secret: a source belongs to the gateway that minted it. If you move the pipeline to a new machine, create six new sources there and re-run `scripts/setup-github.sh`, or every hop gets HTTP 401. One machine serves a repository; one machine can serve several (section 7.9).
 
 ## 7.2 What every machine needs
 
@@ -130,3 +130,45 @@ A remote machine is easier to reach than a laptop, so be stricter:
 - **Run times.** On a small arm64 EC2 instance a full lifecycle took about 7 minutes (install 20 s, 210 tests 10 s, build 10 s); on a laptop 6 to 8. Instance size matters little; model latency dominates.
 
 Run `scripts/setup-gateway.sh` before the first label, not after: the unattended policy is the first thing that breaks on a new machine ([doc 09, round three](09-lessons-and-troubleshooting.md#what-went-wrong-moving-to-ec2-third-round-amazon-linux-2023-arm64-kiro-crew-0110)).
+
+## 7.9 More than one repository on one machine
+
+One gateway can serve several repositories at once. Verified on EC2 with two repositories labelled in the same minute: both reached `kiro-approved-to-merge`, each on its own runner.
+
+The machine side is shared. Each repository adds only its GitHub side:
+
+| Piece | Shared or per repository |
+|---|---|
+| Kiro Crew gateway, agent templates, `hooks.auto_approve_tools` rules | Shared: set up once |
+| Webhook sources | Shared or per repository: the same six tokens work for every repository |
+| Labels and the 12 repository secrets | Per repository: `scripts/setup-github.sh` |
+| Workflow, dispatcher and gate | Per repository: `scripts/install-into-repo.sh`, then merge |
+| Self-hosted runner | Per repository: a repository runner serves only its own repository |
+| Software Factory app | Watches one repository |
+
+For each new repository, from the factory folder:
+
+```bash
+scripts/setup-github.sh OWNER/REPO2
+```
+
+```bash
+scripts/install-into-repo.sh ~/code/REPO2
+```
+
+Merge the printed commit to the default branch, then:
+
+```bash
+SERVICE=1 scripts/install-runner.sh OWNER/REPO2 ~/actions-runner-REPO2 kirocrew-REPO2
+```
+
+```bash
+scripts/preflight.sh OWNER/REPO2
+```
+
+- **Give each runner its own folder and name.** The defaults (`~/actions-runner-kirocrew`, `kirocrew-<host>`) are taken by the first repository; reusing the name replaces that runner.
+- **Separate sources per repository** let you pause one repository on the Webhooks page without stopping the others. Shared sources are simpler. Either way, a source maps to a template, not a repository.
+- **The repository needs CI on pull requests**, or the gate parks every PR (doc 04, section 4.3).
+- **New toolchains need rules.** If the new repository builds with something other than `git`, `gh`, `node`, `npm` and `npx`, add a rule and make sure the program is in `/usr/bin` (doc 05, section 5.5); `scripts/setup-gateway.sh --check` lists what it checks.
+- **Capacity is shared.** The gateway runs at most six webhook turns at once across all repositories; extra hops get HTTP 429 and the job fails. Re-add the label to retry.
+- **Session keys include the repository**, so hops on different repositories never collide (`session_busy`).

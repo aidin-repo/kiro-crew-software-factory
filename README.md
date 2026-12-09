@@ -26,7 +26,7 @@ This project takes that literally. GitHub labels are the queue, the state machin
 | Implement | `delivery-implementer` builds in a fresh worktree, opens the PR | `kiro-approved` | `kiro-review` |
 | Review | `delivery-reviewer` reviews against the spec, posts a `VERDICT:` | `kiro-review` | `kiro-ready` or `kiro-changes-requested` |
 | Fix | `delivery-implementer` again, at most 3 rounds | `kiro-changes-requested` | `kiro-review` |
-| Gate | `kiro_gate.py`, no model: head SHA reviewed, CI green, files in scope, spec hash | `kiro-ready` | `kiro-ready-to-merge` or `kiro-parked` |
+| Gate | `kiro_gate.py`, no model: head SHA reviewed, CI green (waits for running CI), files in scope, spec hash | `kiro-ready` | `kiro-ready-to-merge` or `kiro-parked` |
 | Approve | `delivery-approver` reads spec, review, gate comment and diff through `gh`, posts a `DECISION:` | `kiro-ready-to-merge` | `kiro-approved-to-merge` or `kiro-needs-owner` |
 | Ship | You merge (or the approver does, if you set `KIRO_APPROVER_MERGE: "true"`) | | |
 | Document | `delivery-scribe` opens a docs-only PR | merged `kiro/issue-N` | |
@@ -97,6 +97,8 @@ CLEANUP=1 scripts/smoke-test.sh OWNER/REPO
 
 Then write a real issue and add `kiro-deliver`. Watch the labels move on the issue, then on the PR. When the PR reads `kiro-approved-to-merge`, read the approver's `DECISION:`, the reviewer's `VERDICT:` and the gate comment, and merge. `kiro-needs-owner` on the PR means the approver escalated; its comment says why.
 
+**More repositories.** One machine can serve several. Step 1, the Kiro Crew side, is done once; for each new repository run `setup-github.sh`, `install-into-repo.sh` and `install-runner.sh` with its own runner folder and name ([doc 07, section 7.9](docs/07-run-on-a-remote-machine.md#79-more-than-one-repository-on-one-machine)).
+
 ## Security model
 
 An issue's text can influence a program that has shell access to your machine, so the guardrails matter.
@@ -123,6 +125,7 @@ The owner checks, loopback rule, signature, scope check and round cap are enforc
 - **Comment reviews, not approvals.** The reviewer posts a `--comment` review because GitHub refuses approve/request-changes on your own PR. The gate reads the `VERDICT:` line instead of review state.
 - **Unattended host policy.** A webhook turn runs only the tool calls that match an auto-approve rule in the gateway's config, and only for programs in a trusted system directory (`/usr/bin`), given as one plain shell line. `scripts/setup-gateway.sh` sets this up; docs/05, section 5.5 explains it. Switching Node versions with nvm stays refused, so `/usr/bin/node` must be the major your CI uses. On macOS, programs outside `/usr/bin` need a one-time approval per gateway start.
 - **Needs CI.** The gate requires at least one CI check on the PR head. A repository with no CI workflow parks every PR until you set `KIRO_GATE_REQUIRE_CI: "false"` on the `pr-gate` job.
+- **Shared capacity.** Every repository on one machine shares one gateway, which runs at most six webhook turns at once.
 - **Gateway port.** The dispatcher assumes `127.0.0.1:5476`. Set `KIROCREW_WEBHOOK_URL` in the workflow if yours differs; non-loopback addresses are refused.
 
 ## Documentation
@@ -137,7 +140,7 @@ The numbers are the reading order: 01, then 02, then whatever you need. Opening 
 | [04 GitHub activation](docs/04-github-activation.md) | Labels, secrets, workflow, runner, branch protection, in detail |
 | [05 Kiro Crew setup](docs/05-kiro-crew-setup.md) | Templates, webhook sources, the unattended approval policy, the optional auditor mate |
 | [06 Testing](docs/06-testing.md) | Unit tests, preflight, smoke test, sample issues, negative tests, re-running a hop |
-| [07 Run it anywhere](docs/07-run-on-a-remote-machine.md) | Laptop, EC2 or a container: what differs per host, the tested EC2 steps, a container recipe |
+| [07 Run it anywhere](docs/07-run-on-a-remote-machine.md) | Laptop, EC2 or a container: what differs per host, the tested EC2 steps, a container recipe, several repositories on one machine |
 | [08 Customizing the agents](docs/08-customizing-the-agents.md) | Your own prompts, other languages and tools, new roles, and the contracts you must keep |
 | [09 Lessons and troubleshooting](docs/09-lessons-and-troubleshooting.md) | Symptom table, what went wrong while building this, how to read the evidence |
 

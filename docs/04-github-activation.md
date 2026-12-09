@@ -82,12 +82,13 @@ This copies the files below and prints the commit commands. It does not commit f
 | `.github/scripts/dispatch_kiro_event.py` | Validates the event, wraps GitHub text as untrusted data, signs and sends the webhook |
 | `.github/scripts/kiro_gate.py` | The deterministic merge gate, run by the `pr-gate` job with a write token |
 | `.github/scripts/tests/test_dispatch_kiro_event.py`, `test_kiro_gate.py` | Unit tests for both scripts |
-| `.github/kiro-agents/*.json`, `*.md` | The agent prompts, versioned with the code they act on |
+| `.github/kiro-agents/*.json`, `*.md` | Optional. Copies of the agent prompts, versioned with the code; nothing reads them. The agents run from `~/.kiro/agents/` |
 
 Two settings to check before you merge:
 
 - **Gateway address.** The dispatcher posts to `http://127.0.0.1:5476/api/hooks/agent`. If your gateway listens on another port, add `KIROCREW_WEBHOOK_URL: http://127.0.0.1:PORT/api/hooks/agent` to each dispatch job's `env:`. Any non-loopback host is refused.
 - **CI requirement.** The `pr-gate` job sets `KIRO_GATE_REQUIRE_CI: "true"`: the gate parks a PR whose head has no CI check runs. If the repository has no CI workflow yet, set it to `"false"` so the lack of CI is a warning in the gate comment instead of a block.
+- **CI wait.** `KIRO_GATE_CI_WAIT_SECONDS: "600"` is how long the gate waits for CI that is still running before it decides. Keep it below the job's `timeout-minutes` (15). A check still pending after the wait parks the PR.
 
 The workflow only fires from the **default branch**, so merge the PR before testing. After that, protect the default branch as described in section 4.5 so an agent cannot change these files without review.
 

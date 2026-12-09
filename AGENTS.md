@@ -73,6 +73,18 @@ Work through this with the person. Stop at each hand-over and give them the comm
 
 8. **Hand over (optional):** the Software Factory dashboard app. `REPO=OWNER/REPO scripts/install-app.sh` in their terminal, then a hard reload of the dashboard (Ctrl+Shift+R / Cmd+Shift+R); it appears in the sidebar under Apps. `REPO=` is required: the app has no useful default. Check with `kirocrew app list`. Tell them to leave Settings → Security → "Trust every third-party app" off.
 
+## Adding another repository
+
+When the machine already runs the factory for one repository, skip step 2 and the webhook sources in step 3. Follow doc 07, section 7.9:
+
+1. **Ask** for the new destination repository and check it as in step 1 (private, user-owned, CI on pull requests; if it has no CI, offer to add a workflow).
+2. **Hand over:** `scripts/setup-github.sh OWNER/REPO2`. The existing six webhook tokens may be reused, or the person may create new sources.
+3. **Do:** `scripts/install-into-repo.sh ~/code/REPO2`. `.github/kiro-agents/` is optional; leave it out if the person does not want it. They merge the PR.
+4. **Hand over:** `SERVICE=1 scripts/install-runner.sh OWNER/REPO2 ~/actions-runner-REPO2 kirocrew-REPO2`. A unique folder and name are required; the defaults replace the first repository's runner.
+5. **Do:** `scripts/preflight.sh OWNER/REPO2`, then a test issue.
+
+If the new repository builds with a program other than `git`, `gh`, `node`, `npm` or `npx`, it needs an auto-approve rule and a `/usr/bin` path (doc 05, section 5.5) before the first label.
+
 ## New machine gotchas
 
 Found while moving the factory to a fresh Amazon Linux 2023 (arm64) EC2 instance. Check for each one; do not assume a fresh box is like the last one.
