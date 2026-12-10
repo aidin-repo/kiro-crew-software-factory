@@ -13,7 +13,7 @@
 #   PR:labeled      kiro-ready               -> pr-gate         : kiro_gate.py (no agent) labels kiro-ready-to-merge / kiro-parked,
 #                                                                 then on PASS dispatches delivery-approver (mode pr-approve)
 #   PR closed+merged, head kiro/issue-N      -> pr-merged       : delivery-scribe refreshes docs
-#   schedule (Fri 16:00 UTC) / Run workflow  -> repo-learn      : delivery-learner proposes .github/kiro-lessons.md
+#   Run workflow (optional backup)           -> repo-learn      : delivery-learner proposes .github/kiro-lessons.md
 #                                                                 changes in one PR on kiro/learn-<date> (label kiro-learn)
 #   PR opened/synchronize, head kiro/learn-* -> learn-check     : kiro_learn_check.py (no agent) fails the PR unless it
 #                                                                 changes only the lessons file, in the allowed format
@@ -41,10 +41,9 @@ on:
   # Only for learn-check, which runs on a GitHub-hosted runner with a read-only token.
   pull_request:
     types: [opened, synchronize, reopened, edited]
-  # The weekly learner. Change the time here; GitHub runs schedules in UTC from the
-  # default branch only.
-  schedule:
-    - cron: "0 16 * * 5"
+  # Manual learner run (needs the _LEARNER secrets). The weekly learner runs as a
+  # Kiro Crew Bot on a Kiro Crew schedule instead (docs/03, Lessons). To run it from
+  # GitHub on a timer, add:  schedule: [{cron: "0 16 * * 5"}]
   workflow_dispatch:
 
 # Default: the jobs only check out the repository. No token reaches the dispatcher.

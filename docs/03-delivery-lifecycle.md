@@ -12,7 +12,7 @@ One agent, one job. Every handoff is a GitHub label event. Nothing polls except 
 | pr-gate (script) | none | `kiro-ready` on a PR | Deterministic: head SHA reviewed, CI green, files in scope, rounds <= 3, spec hash | `kiro-ready-to-merge` or `kiro-parked`; on PASS the same job dispatches the approver |
 | delivery-approver | Opus | `kiro-ready-to-merge` written by the gate (dispatched by the `pr-gate` job, since a token-written label fires no event) | Reads spec, review, gate comment and diff through `gh`, checks out nothing. One `DECISION:` comment. Merges only when `KIRO_APPROVER_MERGE` is `"true"` | `kiro-approved-to-merge` or `kiro-needs-owner` |
 | delivery-scribe | Sonnet | PR merged into default branch | Docs-only PR | nothing |
-| delivery-learner | Opus | weekly `schedule` (Fri 16:00 UTC) or **Run workflow** | Reads the week's corrections and 6 months of history; proposes up to 5 changes to `.github/kiro-lessons.md` | one PR on `kiro/learn-<date>`, label `kiro-learn`; the owner merges or closes |
+| delivery-learner | Opus | a Kiro Crew schedule bound to a learner Bot (weekly), or **Run workflow** as a backup | Reads the week's corrections and 6 months of history; proposes up to 5 changes to `.github/kiro-lessons.md` | one PR on `kiro/learn-<date>`, label `kiro-learn`; the owner merges or closes |
 | learn-check (script) | none | a PR on `kiro/learn-*` | Deterministic: only the lessons file changed, valid format, no hidden text or outside links, no lesson about a human check | pass or fail; make it a required check |
 | delivery-auditor (as the `auditor` mate) | Sonnet | timer | Lists stuck labels and failed runs | nothing (reports only) |
 | github-worker | Sonnet | `kiro-task` on an issue | Fast lane, no spec, no review | PR |
@@ -38,6 +38,7 @@ Review by: 2027-03-11
 learner (weekly) -> PR on kiro/learn-<date> -> learn-check -> owner merges -> dispatcher adds that role's lessons to every message
 ```
 
+- **How it runs.** Make a Bot (for example `factory-learner`), add the `delivery-learner` agent's abilities to it in its editor, and give it one weekly Kiro Crew schedule whose message names each repository and its local clone. One Bot serves every repository on the machine and needs no webhook or secrets. **Run workflow** on the `repo-learn` job stays as a backup and needs the `_LEARNER` secret pair.
 - **Who writes it.** The learner proposes; only the owner's merge changes the file. `.github/` is a denied path for every delivery agent, so no agent can edit its own lessons.
 - **Who reads it.** The dispatcher, from the trusted default-branch checkout. It adds the entries whose `Applies to` names the role (or `all`) to that agent's message, under a note that lessons never override the agent's rules, the files block or the round limit. A symlink, a file over 16 KB or text GitHub does not render is not loaded.
 - **The learner's memory** is the file's git history and its own past PRs: merged means accepted, closed means rejected, and the owner's closing comment is the reason it reads next week.

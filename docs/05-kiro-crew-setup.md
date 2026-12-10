@@ -56,7 +56,7 @@ On the **Webhooks** page, add a source for each template that receives GitHub ev
 | `GitHub <repo> approver` | `delivery-approver` | `..._APPROVER` |
 | `GitHub <repo> scribe` | `delivery-scribe` | `..._SCRIBE` |
 | `GitHub <repo> worker` | `github-worker` | `..._WORKER` |
-| `GitHub <repo> learner` | `delivery-learner` | `..._LEARNER` (optional; without it only the weekly learner fails) |
+| `GitHub <repo> learner` | `delivery-learner` | `..._LEARNER` (optional; only for the Run workflow backup, the weekly run is a Bot schedule) |
 
 For each: **Settings** → **Webhooks** → **New**. Type the **Source** name, pick the **Agent** (type part of the template name to filter), leave **Require request signing** checked, click **Generate token**. A panel shows the **bearer token** (`kc_whk_...`) and the **signing secret** (`kc_whs_...`) once. Copy both into the matching `gh secret set` prompts from doc 04 before you click **Dismiss, I have saved**; lose them and you **Revoke** the source and create it again.
 
