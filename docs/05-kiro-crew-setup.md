@@ -98,7 +98,7 @@ If an agent reports a denied tool, read its notification for the exact command a
 
 - **Its prompt and tools** come from the template file in `~/.kiro/agents/`, read on every run. Edit the file and the next run uses it. The Webhooks Activity list shows which source, and so which template, ran each session.
 - **Each run is an ephemeral session**, destroyed afterwards. Nothing carries over between hops except what is on GitHub: the spec comment, the PR body with its spec URL and hash, the labels, the review, and the owner-approved lessons in `.github/kiro-lessons.md` ([doc 03, Lessons](03-delivery-lifecycle.md#lessons-how-the-factory-learns)).
-- **Bots do not help here.** Tested on Kiro Crew 0.15: a webhook call on a Bot's registered `hook:<store>:<id>` key starts with that Bot's lessons loaded, but the run refuses to save memory from webhook text (it is untrusted) and its memory tools answer `unknown session`. One key also allows one run at a time. Lessons therefore live in the repository, where the owner's merge is the approval.
+- **Bots do not help here.** Tested on Kiro Crew 0.15: a webhook call on a Bot's registered `hook:<store>:<id>` key starts with that Bot's lessons loaded, but the run refuses to save memory from webhook text (it is untrusted) and its memory tools answer `unknown session`. One key also allows one run at a time. Lessons therefore live in the repository, where the owner's merge is the approval. A Bot is still the simplest way to run the weekly learner on a schedule (section 5.10).
 - **No mate dashboard fills up.** Webhook runs are not tied to any mate's standing chat or goals, even if you created a mate from the same template. Where to see the work: [doc 03, Watching a run](03-delivery-lifecycle.md#watching-a-run).
 
 ## 5.7 Operational facts
@@ -136,3 +136,20 @@ curl -sS -X POST http://127.0.0.1:5476/api/hooks/agent \
 Expected: `{"status": "accepted", "sessionKey": "hook:manual-test:1"}`, then a notification with the reply. Use `printf`, not `echo`: a trailing newline changes the MAC.
 
 The token and the signing secret are on the command line here, so other users on the same machine can see them in the process list for the moment the command runs. That is one more reason to use a throwaway source.
+
+## 5.10 Set up the weekly learner Bot
+
+The learner runs as a Kiro Crew Bot on a Kiro Crew schedule. It needs no webhook and no secrets, and one Bot serves every repository on the machine ([doc 03, Lessons](03-delivery-lifecycle.md#lessons-how-the-factory-learns)).
+
+1. Install the template: `scripts/install-agent.sh delivery-learner`.
+2. **Bots** → **New Bot**, name it `factory-learner`, **Create**. Ignore the goal it asks for; the schedule does not need one.
+3. Open the Bot's **Profile** card → pencil → **Abilities** → **Add abilities**, pick `delivery-learner`, **Add**. This copies the learner's instructions into the Bot.
+4. Make sure each repository has a local clone (for example `~/code/REPO`) on its default branch.
+5. Create one schedule bound to the Bot, with `templates/learner-schedule-message.md` as its message (replace `OWNER`, `REPO` and `USER`; list every repository). From a dashboard chat, ask the agent to call `cron_add` with `member_id: factory-learner`, `cron_expr: "0 16 * * 5"`, `timezone: UTC`, `new_chat_per_run: true` and `timeout_secs: 5400`. Each run opens its own chat tab.
+6. Run it once now (`cron_trigger`, or **Run now** on the Schedule page). With no corrections in the period it reports `NO CHANGES` and opens nothing, which is correct.
+
+To test it end to end: let a delivery PR reach `kiro-approved-to-merge`, close it with a comment that states one rule, run the schedule, and check that a `kiro-learn` PR adds that rule and `learn-check` passes. After you merge it, the next issue's spec, code and review should name the lesson.
+
+- **Template updates do not reach the Bot.** After `scripts/install-agent.sh delivery-learner`, open **Abilities**, **Remove** `delivery-learner` and **Add** it again.
+- **Bot memory is not used.** Tested on Kiro Crew 0.15: a scheduled or webhook run cannot write the Bot's memory (`memory_recall` and `learn_add` answer that the session is not recognised). GitHub is the learner's memory.
+- **Backup.** **Run workflow** on the `repo-learn` job still works if you create a `delivery-learner` webhook source and set the `_LEARNER` pair (prompts 13 and 14 of `setup-github.sh`). Otherwise press Enter there.

@@ -181,6 +181,11 @@ A dashboard page that shows every `kiro-*` issue as a card in its stage, each ho
 
 Updating later: `kirocrew app uninstall software-factory` (keeps its data), then the install line again. Details: [`app/software-factory/README.md`](../app/software-factory/README.md).
 
+## 7c. Optional: the weekly learner
+
+- [ ] Follow [doc 05, section 5.10](05-kiro-crew-setup.md#510-set-up-the-weekly-learner-bot): install `delivery-learner`, create a `factory-learner` Bot, add the `delivery-learner` abilities, create its weekly schedule, run it once.
+- [ ] Make `learn-check` a required status check on the default branch, next to your CI.
+
 ## 8. First real issue
 
 - [ ] Write an issue with **What**, **Why** and **Acceptance** sections (doc 02 has an example). Add the `kiro-deliver` label.
