@@ -190,3 +190,18 @@ def test_only_idle_agent_stages_are_stuck(stage, age, live, expected):
     it = {"stage": stage, "live_agent": live, "last_activity": now - age}
     stuck = it["stage"] in server.AGENT_STAGES and not it["live_agent"] and now - it["last_activity"] > server.STUCK_AFTER_S
     assert stuck is expected
+
+
+# --- repo picker ----------------------------------------------------------------------
+
+
+def test_known_repos_come_from_factory_hop_ids_in_first_seen_order():
+    hooks = [
+        "github:issue-deliver:owner:alpha:1:1",
+        "github:pr-approve:owner:beta:2:1",
+        "github:pr-review-round:owner:alpha:3:1",
+        "control-test",
+        "",
+        "github:repo-learn:owner:gamma:4:2",
+    ]
+    assert server.known_repos_from_hooks(hooks) == ["owner/alpha", "owner/beta", "owner/gamma"]

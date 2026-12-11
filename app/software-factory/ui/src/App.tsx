@@ -56,7 +56,7 @@ type Costs = {
   totals: { credits_total: number; credits_week: number; runs: number; issues_with_cost: number; avg_per_issue: number | null; median_per_delivered_issue: number | null; avg_per_shipped_issue: number | null; avg_per_hop: number | null }
   per_issue: CostIssue[]; per_agent: CostAgent[]; per_model: CostModel[]; per_day: CostDay[]
 }
-type State = { generated_at: number; repo: string; stages: Stage[]; stats: Stats; board: Item[]; board_total: number; board_limit: number; runs: Run[]; agents: AgentStat[]; costs: Costs; infra: Infra }
+type State = { generated_at: number; repo: string; repos?: string[]; stages: Stage[]; stats: Stats; board: Item[]; board_total: number; board_limit: number; runs: Run[]; agents: AgentStat[]; costs: Costs; infra: Infra }
 type Step = { t: string; kind: 'tool' | 'text' | 'end'; tool?: string; title?: string; detail?: string; status?: string; ok?: boolean | null; text?: string; reason?: string }
 type Span = {
   id: string; parent: string | null; kind: 'run' | 'turn' | 'model' | 'tool'; name: string; start: number; end: number
@@ -903,6 +903,17 @@ export default function SoftwareFactory() {
     }
   }, [pendingOpen, state])
   const [tab, setTab] = useState('board')
+  const [switching, setSwitching] = useState<string | null>(null)
+  const switchRepo = async (repo: string) => {
+    if (!state || repo === state.repo) return
+    setSwitching(repo)
+    try {
+      await api.post(`${API}/config`, { repo })
+      await reload()
+    } finally {
+      setSwitching(null)
+    }
+  }
   const [openIssue, setOpenIssue] = useState<number | null>(null)
   const [watch, setWatch] = useState<Run | null>(null)
 
@@ -921,6 +932,19 @@ export default function SoftwareFactory() {
         {loading && !state && <div className="sf-empty">Reading GitHub and the gateway…</div>}
         {state && (
           <>
+            <div className="sf-row" style={{ gap: 8, marginBottom: 12 }}>
+              <label htmlFor="sf-repo" style={{ color: 'var(--muted)', fontSize: 12 }}>Repository</label>
+              <select
+                id="sf-repo"
+                value={switching ?? state.repo}
+                disabled={!!switching}
+                onChange={e => void switchRepo(e.target.value)}
+                style={{ background: 'var(--bg-elevated)', color: 'var(--text)', border: '1px solid var(--border)', borderRadius: 6, padding: '4px 8px', font: 'inherit' }}
+              >
+                {(state.repos && state.repos.length ? state.repos : [state.repo]).map(r => <option key={r} value={r}>{r}</option>)}
+              </select>
+              {switching && <span style={{ color: 'var(--muted)', fontSize: 12 }}>Loading {switching}…</span>}
+            </div>
             <div className="sf-stats">
               <StatCard label="In flight" value={String(state.stats.in_flight)} accent />
               <StatCard label="Stuck (idle > 1h)" value={String(state.stats.stuck ?? 0)} />

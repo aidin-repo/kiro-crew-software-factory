@@ -222,6 +222,18 @@ def parse_timeline(events: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
+def known_repos_from_hooks(hook_ids: list[str]) -> list[str]:
+    """owner/repo for every factory hop id, in first-seen order. Pure, unit-tested."""
+    out: list[str] = []
+    for hook_id in hook_ids:
+        m = HOOK_RE.match(hook_id or "")
+        if m:
+            repo = "{}/{}".format(m["owner"], m["repo"])
+            if repo not in out:
+                out.append(repo)
+    return out
+
+
 class Usage:
     """Credits per hook session key, from ``kirocrew usage`` (the gateway's own ledger).
 
@@ -272,9 +284,11 @@ class Config:
         self.path = DATA_DIR / "config.json"
         data = _read_json(self.path, {})
         self.repo: str = data.get("repo") or DEFAULT_REPO
+        #: Repositories the picker offers, besides the ones found in webhook runs.
+        self.repos: list[str] = [r for r in data.get("repos") or [] if isinstance(r, str)]
 
     def save(self) -> None:
-        _write_json(self.path, {"repo": self.repo})
+        _write_json(self.path, {"repo": self.repo, "repos": self.repos})
 
 
 class RunLedger:
@@ -1346,6 +1360,7 @@ class Factory:
                 snapshot = {
                     "generated_at": now,
                     "repo": repo,
+                    "repos": self.known_repos(),
                     "stages": [{"id": s, "label": lab, "agent": ag} for s, lab, ag in STAGES],
                     "stats": stats,
                     "board": board,
@@ -1358,6 +1373,19 @@ class Factory:
             if limit and len(snapshot["board"]) > limit:
                 return {**snapshot, "board": snapshot["board"][:limit], "board_total": len(snapshot["board"]), "board_limit": limit}
             return {**snapshot, "board_total": len(snapshot["board"]), "board_limit": limit}
+
+    def known_repos(self) -> list[str]:
+        """The picker's list: the watched repo, saved ones, and every repo this gateway
+        has run a factory hop for (from the webhook run records and the ledger)."""
+        found = known_repos_from_hooks(
+            [r.get("hook_id") or "" for r in _read_json(CREW_HOME / "webhook_runs.json", {}).get("runs", [])]
+            + [r.get("hook_id") or "" for r in self.ledger.runs.values()]
+        )
+        out: list[str] = []
+        for repo in [self.config.repo, *self.config.repos, *found]:
+            if repo and repo != DEFAULT_REPO and repo.lower() not in {r.lower() for r in out}:
+                out.append(repo)
+        return sorted(out, key=str.lower)  # a stable order, whichever repo is watched
 
     def run_steps(self, run_id: str) -> dict[str, Any]:
         snapshot = self.state()
@@ -1409,7 +1437,7 @@ class Handler(BaseHTTPRequestHandler):
                             pass
                 self._json(200, FACTORY.state(force=force, limit=limit))
             elif route == "/config":
-                self._json(200, {"repo": FACTORY.config.repo})
+                self._json(200, {"repo": FACTORY.config.repo, "repos": FACTORY.known_repos()})
             elif route.startswith("/runs/") and route.endswith("/steps"):
                 run_id = route[len("/runs/"):-len("/steps")]
                 self._json(200, FACTORY.run_steps(run_id))
@@ -1430,10 +1458,13 @@ class Handler(BaseHTTPRequestHandler):
             if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo):
                 self._json(400, {"error": "repo must be owner/name"})
                 return
-            FACTORY.config.repo = repo
-            FACTORY.config.save()
-            FACTORY._cache = None
-            self._json(200, {"repo": repo})
+            with FACTORY._lock:
+                FACTORY.config.repo = repo
+                if repo not in FACTORY.config.repos:
+                    FACTORY.config.repos.append(repo)
+                FACTORY.config.save()
+                FACTORY._cache = None
+            self._json(200, {"repo": repo, "repos": FACTORY.known_repos()})
         else:
             self._json(404, {"error": "not found"})
 
