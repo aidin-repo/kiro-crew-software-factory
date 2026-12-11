@@ -26,8 +26,14 @@ echo "==> Building the page"
 ( cd "$APP_DIR/ui" && npm install --no-audit --no-fund --silent && npm run build --silent )
 [ -f "$APP_DIR/ui/dist/index.mjs" ] || die "build produced no ui/dist/index.mjs"
 
-echo "==> Installing $NAME from $APP_DIR"
-kirocrew app install "$APP_DIR" 2>&1 | quiet
+# An installed app is updated in place (Kiro Crew 0.16 refuses a second install).
+if kirocrew app list 2>/dev/null | grep -qE "^$NAME[[:space:]]"; then
+  echo "==> Updating $NAME in place from $APP_DIR"
+  kirocrew app update "$NAME" --source "$APP_DIR" 2>&1 | quiet
+else
+  echo "==> Installing $NAME from $APP_DIR"
+  kirocrew app install "$APP_DIR" 2>&1 | quiet
+fi
 
 if [ "${TRUST:-1}" = "1" ]; then
   echo "==> Granting execution trust to $NAME only (not to all third-party apps)"
