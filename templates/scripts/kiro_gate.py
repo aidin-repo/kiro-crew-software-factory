@@ -58,6 +58,19 @@ DENIED_PATH_PATTERNS = (
     ".env.*",
     "**/.env",
     "**/.env.*",
+    # The repository's own agent instructions. Every agent reads them as guidance, so a
+    # delivery PR that changed them would rewrite the rules for every later run. The owner
+    # edits these by hand.
+    "AGENTS.md",
+    "**/AGENTS.md",
+    "CLAUDE.md",
+    "**/CLAUDE.md",
+    "CLAUDE.local.md",
+    "**/CLAUDE.local.md",
+    ".kiro/*",
+    ".kiro/**",
+    ".claude/*",
+    ".claude/**",
 )
 VERDICT_PATTERN = re.compile(r"^VERDICT:\s*(approve|request-changes)\b", re.IGNORECASE | re.MULTILINE)
 HEAD_REVIEWED_PATTERN = re.compile(r"^HEAD REVIEWED:\s*([0-9a-f]{40})\b", re.IGNORECASE | re.MULTILINE)

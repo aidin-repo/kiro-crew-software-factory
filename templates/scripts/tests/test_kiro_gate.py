@@ -417,3 +417,26 @@ def test_ci_wait_seconds_default_bounds_and_bad_values():
     assert gate.ci_wait_seconds({"KIRO_GATE_CI_WAIT_SECONDS": "-5"}) == 0
     assert gate.ci_wait_seconds({"KIRO_GATE_CI_WAIT_SECONDS": "99999"}) == gate.MAX_CI_WAIT_SECONDS
     assert gate.ci_wait_seconds({"KIRO_GATE_CI_WAIT_SECONDS": "soon"}) == gate.DEFAULT_CI_WAIT_SECONDS
+
+
+def test_scope_denies_the_repositorys_agent_instructions_even_when_listed():
+    paths = [
+        "AGENTS.md",
+        "frontend/AGENTS.md",
+        "CLAUDE.md",
+        "agent/CLAUDE.md",
+        "CLAUDE.local.md",
+        ".claude/CLAUDE.md",
+        ".claude/settings.json",
+        ".kiro/steering/style.md",
+        ".kiro/skills/deploy/SKILL.md",
+        ".kiro/settings/mcp.json",
+    ]
+    violations = gate.scope_violations(paths, list(paths))
+    assert len(violations) == len(paths)
+    assert all(v.endswith("(denied path)") for v in violations)
+
+
+def test_scope_still_allows_files_that_only_look_like_agent_instructions():
+    allowed = ["docs/agents-overview.md", "frontend/src/kiro.ts", "claude_helpers.py"]
+    assert gate.scope_violations(allowed, allowed) == []
