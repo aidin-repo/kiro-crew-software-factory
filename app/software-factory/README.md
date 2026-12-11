@@ -25,6 +25,25 @@ between one tool's end and the next tool's request, with the assistant text prod
 that gap as its output. Credits exist per turn only (`usage_summary`), so they sit on
 the turn span. No judge, no scores: it is the real run, read back.
 
+## The headline numbers
+
+Validated by hand against GitHub timelines and `kirocrew usage` (Kiro Crew 0.15, December 2026); `backend/tests/test_metrics.py` pins each rule.
+
+| Card | Definition | Source |
+|---|---|---|
+| In flight | Items in an agent stage (planning, implementing, review, fixing, gate, approving) with activity in the last hour or a live run | board |
+| Stuck | Items in an agent stage with no live run and no activity for over an hour; nothing will move them until someone re-labels | board |
+| Ready to merge / Shipped | `kiro-approved-to-merge` on the PR / PR merged | labels |
+| Median agent time | Issue opened → first `kiro-approved-to-merge` label (or `kiro-ready-to-merge` for PRs from before the approver), ready and shipped items only | PR timeline |
+| Median merge wait | That label → merge: the owner's time, kept apart from the agents' | PR timeline |
+| Review rounds / PR | `kiro-review` label events per delivery PR | PR timeline |
+| Gate pass | Share of `<!-- kiro-gate -->` comments that read PASS, over every delivery PR updated in the last 60 days, closed ones included | PR timeline |
+| Run success (7d) | Completed agent runs ÷ (agent runs + lifecycle workflow runs that failed before reaching an agent, such as HTTP 401 or 503) | webhook runs, workflow runs |
+| Credits | Per hook session from `kirocrew usage --by session` (last 30 days); older runs fall back to the transcript's `usage_summary` | gateway usage ledger |
+| Lessons | `## L-NNN` entries in `.github/kiro-lessons.md` on the default branch | repository |
+
+A finished webhook session leaves `session_map.json`, so runs are joined to their transcripts by the `trusted-main-<run id>-<attempt>` path in the dispatcher's control-plane message, and to issues and PRs by its `item number` and `delivery issue` lines.
+
 ## Install
 
 On the gateway host that runs the pipeline (for a remote factory, the EC2 box), as the

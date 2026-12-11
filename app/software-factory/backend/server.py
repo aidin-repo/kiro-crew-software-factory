@@ -149,6 +149,124 @@ def _label_names(item: dict[str, Any]) -> set[str]:
 # ---------------------------------------------------------------------------
 
 
+FACTORY_TEMPLATES = {a for a, _, _ in AGENTS} | {"delivery-learner"}
+#: Stages an agent (or the gate) is meant to move on its own. needs-owner and ready
+#: wait on the owner, parked and shipped are terminal.
+AGENT_STAGES = {"planning", "implementing", "review", "fixing", "gate", "approving"}
+TRUSTED_RUN_RE = re.compile(r"trusted-main-(\d+)-(\d+)")
+REPO_LINE_RE = re.compile(r"^-\s*repository:\s*([A-Za-z0-9._-]+/[A-Za-z0-9._-]+)\s*$", re.M)
+GATE_MARKER = "<!-- kiro-gate -->"
+GATE_RESULT_RE = re.compile(r"Delivery gate:\s*(PASS|PARKED)")
+#: An agent-owned stage with no activity for this long, and no live run, is stuck.
+STUCK_AFTER_S = 3600
+#: PRs whose timeline is read for rounds, gate results and ready time.
+TIMELINE_DAYS = 60
+TIMELINE_MAX = 40
+USAGE_TTL = 120.0
+
+
+def transcript_ref(first_message: str) -> tuple[str, int, int] | None:
+    """(repository, run id, attempt) from a dispatcher message's trusted control plane."""
+    start = first_message.find("Trusted control plane:")
+    if start < 0:
+        return None
+    end = first_message.find("UNTRUSTED_GITHUB_DATA_BASE64", start)
+    block = first_message[start:end if end > 0 else start + 3000]
+    repo = REPO_LINE_RE.search(block)
+    run = TRUSTED_RUN_RE.search(block)
+    if not repo or not run:
+        return None
+    return repo.group(1).lower(), int(run.group(1)), int(run.group(2))
+
+
+def parse_timeline(events: list[dict[str, Any]]) -> dict[str, Any]:
+    """Facts from one delivery PR's issue timeline. Pure, so it is unit-tested.
+
+    rounds    - kiro-review label events (each starts one review round)
+    ready_at  - first kiro-approved-to-merge label, else first kiro-ready-to-merge
+                (PRs from before the approver existed)
+    parked    - the PR was ever labelled kiro-parked
+    gates     - every delivery-gate comment's result, oldest first
+    """
+    rounds = 0
+    approved_at = None
+    gate_ready_at = None
+    parked = False
+    gates: list[dict[str, Any]] = []
+    for ev in events:
+        kind = ev.get("event")
+        when = _iso_to_ts(ev.get("created_at"))
+        if kind == "labeled":
+            name = (ev.get("label") or {}).get("name")
+            if name == "kiro-review":
+                rounds += 1
+            elif name == "kiro-approved-to-merge" and approved_at is None:
+                approved_at = when
+            elif name == "kiro-ready-to-merge" and gate_ready_at is None:
+                gate_ready_at = when
+            elif name == "kiro-parked":
+                parked = True
+        elif kind == "commented":
+            body = ev.get("body") or ""
+            if GATE_MARKER in body:
+                m = GATE_RESULT_RE.search(body)
+                if m:
+                    gates.append({"result": m.group(1), "at": when})
+                    if m.group(1) == "PARKED":
+                        parked = True
+    return {
+        "rounds": rounds,
+        "ready_at": approved_at or gate_ready_at,
+        "parked": parked,
+        "gates": gates,
+    }
+
+
+class Usage:
+    """Credits per hook session key, from ``kirocrew usage`` (the gateway's own ledger).
+
+    It covers the last 30 days; an older run falls back to its transcript's
+    ``usage_summary`` records.
+    """
+
+    def __init__(self) -> None:
+        self._at = 0.0
+        self.by_key: dict[str, float] = {}
+        self.error = ""
+
+    @staticmethod
+    def _binary() -> str | None:
+        import shutil
+
+        found = shutil.which("kirocrew")
+        if found:
+            return found
+        fallback = Path.home() / ".local" / "bin" / "kirocrew"
+        return str(fallback) if fallback.exists() else None
+
+    def refresh(self) -> None:
+        if time.time() - self._at < USAGE_TTL:
+            return
+        self._at = time.time()
+        binary = self._binary()
+        if not binary:
+            self.error = "kirocrew CLI not found"
+            return
+        try:
+            out = subprocess.run(
+                [binary, "usage", "--days", "30", "--by", "session", "--json"],
+                capture_output=True, text=True, timeout=GH_TIMEOUT, check=True,
+            ).stdout
+            rows = (json.loads(out) or {}).get("rows") or []
+            self.by_key = {
+                str(r.get("key")): float(r.get("credits") or 0)
+                for r in rows if str(r.get("key", "")).startswith("hook:")
+            }
+            self.error = ""
+        except (OSError, subprocess.SubprocessError, ValueError) as exc:
+            self.error = "usage: {}".format(type(exc).__name__)
+
+
 class Config:
     def __init__(self) -> None:
         self.path = DATA_DIR / "config.json"
@@ -188,6 +306,8 @@ class Sessions:
     def __init__(self) -> None:
         self._dir_cache: dict[str, Path | None] = {}
         self._summary_cache: dict[str, tuple[float, dict[str, Any]]] = {}
+        self._index: dict[tuple[str, int, int], Path] = {}
+        self._indexed: set[str] = set()
 
     def session_map(self) -> dict[str, Any]:
         return _read_json(CREW_HOME / "session_map.json", {})
@@ -200,14 +320,66 @@ class Sessions:
         self._dir_cache[sid] = found
         return found
 
-    def summary(self, session_key: str) -> dict[str, Any] | None:
+    def refresh_index(self) -> None:
+        """Index kiro-cli transcripts of factory runs by (repository, run id, attempt).
+
+        The gateway drops a webhook session from ``session_map.json`` when the turn
+        ends, so a finished run cannot be found by its key there. Its transcript stays
+        in ``~/.kiro/sessions/*/sess_*``, and the dispatcher's first message names the
+        repository and the ``trusted-main-<run id>-<attempt>`` checkout, which is
+        exactly the key's run part. Only the trusted control-plane block is read.
+        """
+        for meta_path in glob.glob(str(KIRO_SESSIONS / "*" / "sess_*" / "session.json")):
+            sdir = os.path.dirname(meta_path)
+            if sdir in self._indexed:
+                continue
+            meta = _read_json(Path(meta_path), {})
+            if meta.get("agentMode") not in FACTORY_TEMPLATES:
+                self._indexed.add(sdir)
+                continue
+            ref = None
+            try:
+                with open(os.path.join(sdir, "messages.jsonl"), encoding="utf-8") as fh:
+                    for i, line in enumerate(fh):
+                        if i > 8:
+                            break
+                        try:
+                            payload = json.loads(line).get("payload", {})
+                        except ValueError:
+                            continue
+                        if payload.get("type") == "user":
+                            ref = transcript_ref(str(payload.get("content", "")))
+                            break
+            except OSError:
+                continue
+            if ref:
+                self._index[ref] = Path(sdir)
+                self._indexed.add(sdir)
+            elif time.time() - (os.path.getmtime(meta_path) or 0) > 600:
+                self._indexed.add(sdir)  # no control plane after 10 minutes: not a hop
+
+    def dir_for_key(self, session_key: str) -> Path | None:
+        """The transcript directory for a hook session key, live or finished."""
         entry = self.session_map().get(session_key)
-        if not entry:
+        if entry:
+            found = self.find_dir(entry.get("sid") or "")
+            if found:
+                return found
+        m = HOOK_RE.match(session_key[len("hook:"):]) if session_key.startswith("hook:") else None
+        if not m:
             return None
+        key = ("{}/{}".format(m["owner"], m["repo"]).lower(), int(m["run"]), int(m["attempt"]))
+        if key not in self._index:
+            self.refresh_index()
+        return self._index.get(key)
+
+    def summary(self, session_key: str) -> dict[str, Any] | None:
+        entry = self.session_map().get(session_key) or {}
         sid = entry.get("sid") or ""
-        sdir = self.find_dir(sid)
+        sdir = self.dir_for_key(session_key)
         if not sdir:
-            return {"sid": sid, "found": False}
+            return {"sid": sid, "found": False} if entry else None
+        sid = sid or sdir.name
         try:
             mtime = os.path.getmtime(sdir / "messages.jsonl")
         except OSError:
@@ -278,10 +450,7 @@ class Sessions:
         return summ
 
     def steps(self, session_key: str, limit: int = 400) -> list[dict[str, Any]]:
-        entry = self.session_map().get(session_key)
-        if not entry:
-            return []
-        sdir = self.find_dir(entry.get("sid") or "")
+        sdir = self.dir_for_key(session_key)
         if not sdir:
             return []
         steps: list[dict[str, Any]] = []
@@ -342,10 +511,7 @@ class Sessions:
         Spans: ``{id, parent, kind, name, start, end, status, meta, input, output}``
         with ``kind`` in ``run | turn | model | tool`` and times as epoch seconds.
         """
-        entry = self.session_map().get(session_key)
-        if not entry:
-            return {"spans": [], "found": False}
-        sdir = self.find_dir(entry.get("sid") or "")
+        sdir = self.dir_for_key(session_key)
         if not sdir:
             return {"spans": [], "found": False}
         spans: list[dict[str, Any]] = []
@@ -552,6 +718,9 @@ class Factory:
         self.config = Config()
         self.ledger = RunLedger()
         self.sessions = Sessions()
+        self.usage = Usage()
+        self._timeline_path = DATA_DIR / "timelines.json"
+        self._timelines: dict[str, Any] = _read_json(self._timeline_path, {})
         self._lock = threading.Lock()
         self._cache: tuple[float, dict[str, Any]] | None = None
 
@@ -590,6 +759,84 @@ class Factory:
             errors.append(f"runners: {exc}")
         return {"issues": issues, "prs": prs, "workflow_runs": wf_runs, "runners": runners, "errors": errors}
 
+    def _pr_timelines(self, repo: str, prs: list[dict[str, Any]]) -> dict[int, dict[str, Any]]:
+        """parse_timeline() for each recent delivery PR, cached by its updatedAt."""
+        cutoff = time.time() - TIMELINE_DAYS * 86400
+        wanted = [
+            pr for pr in prs
+            if (pr.get("headRefName") or "").startswith("kiro/issue-")
+            and (_iso_to_ts(pr.get("updatedAt")) or 0) >= cutoff
+        ]
+        wanted.sort(key=lambda p: p.get("updatedAt") or "", reverse=True)
+        out: dict[int, dict[str, Any]] = {}
+        stale: list[dict[str, Any]] = []
+        for pr in wanted[:TIMELINE_MAX]:
+            cached = self._timelines.get("{}#{}".format(repo, pr["number"]))
+            if cached and cached.get("updated") == pr.get("updatedAt"):
+                out[pr["number"]] = cached["facts"]
+            else:
+                stale.append(pr)
+
+        def fetch(pr: dict[str, Any]) -> tuple[dict[str, Any], Any]:
+            try:
+                # One page of 100 events covers a delivery PR (a few labels and comments
+                # per round, at most 3 rounds); --paginate would emit several JSON arrays.
+                return pr, _gh(["api", f"repos/{repo}/issues/{pr['number']}/timeline?per_page=100"]) or []
+            except RuntimeError:
+                return pr, None
+
+        from concurrent.futures import ThreadPoolExecutor
+
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            results = list(pool.map(fetch, stale))
+        changed = False
+        for pr, events in results:
+            key = "{}#{}".format(repo, pr["number"])
+            if events is None:
+                cached = self._timelines.get(key)
+                if cached:
+                    out[pr["number"]] = cached["facts"]
+                continue
+            facts = parse_timeline(events if isinstance(events, list) else [])
+            self._timelines[key] = {"updated": pr.get("updatedAt"), "facts": facts}
+            out[pr["number"]] = facts
+            changed = True
+        if changed:
+            _write_json(self._timeline_path, self._timelines)
+        return out
+
+    @staticmethod
+    def _dispatch_failures(gh: dict[str, Any], days: int = 7) -> list[dict[str, Any]]:
+        """Lifecycle workflow runs that failed: the hop never reached an agent (401, 503...)."""
+        cutoff = time.time() - days * 86400
+        return [
+            r for r in gh["workflow_runs"]
+            if (r.get("path") or "").endswith("kiro-crew-events.yml")
+            and r.get("conclusion") in ("failure", "timed_out", "startup_failure")
+            and (_iso_to_ts(r.get("created_at")) or 0) >= cutoff
+        ]
+
+    def _learner(self, repo: str, gh: dict[str, Any]) -> dict[str, Any]:
+        prs = [p for p in gh["prs"] if (p.get("headRefName") or "").startswith("kiro/learn-")]
+        lessons = None
+        try:
+            item = _gh(["api", f"repos/{repo}/contents/.github/kiro-lessons.md"]) or {}
+            import base64
+
+            text = base64.b64decode(item.get("content") or "").decode("utf-8", errors="replace")
+            lessons = len(re.findall(r"^##\s+L-\d{3}\s", text, re.M))
+        except (RuntimeError, ValueError):
+            lessons = 0
+        last = max((p.get("createdAt") or "" for p in prs), default="")
+        return {
+            "prs": len(prs),
+            "merged": sum(1 for p in prs if p.get("mergedAt")),
+            "closed_unmerged": sum(1 for p in prs if p.get("state") == "CLOSED" and not p.get("mergedAt")),
+            "open": sum(1 for p in prs if p.get("state") == "OPEN"),
+            "lessons": lessons,
+            "last_pr_at": _iso_to_ts(last) if last else None,
+        }
+
     # -- Kiro Crew runs -------------------------------------------------------
 
     def _webhook_runs(self, repo: str) -> list[dict[str, Any]]:
@@ -625,6 +872,9 @@ class Factory:
             }
             if run["session_key"]:
                 summ = self.sessions.summary(run["session_key"])
+                credit = self.usage.by_key.get(run["session_key"])
+                if credit is not None:
+                    summ = {**(summ or {"found": False}), "credits": round(credit, 3), "credits_source": "usage"}
                 if summ:
                     run["session"] = summ
                     if summ.get("agent"):
@@ -697,7 +947,11 @@ class Factory:
             return "shipped"
         return "planning"
 
-    def _board(self, gh: dict[str, Any], runs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    def _board(
+        self, gh: dict[str, Any], runs: list[dict[str, Any]], timelines: dict[int, dict[str, Any]] | None = None,
+    ) -> list[dict[str, Any]]:
+        timelines = timelines or {}
+        now = time.time()
         prs_by_issue: dict[int, dict[str, Any]] = {}
         docs_prs: dict[int, dict[str, Any]] = {}
         for pr in gh["prs"]:
@@ -731,7 +985,10 @@ class Factory:
             hops = {h["id"]: h for h in hops}.values()
             hops = sorted(hops, key=lambda r: r.get("started_at") or 0)
             live = [h for h in hops if h.get("live")]
-            rounds = sum(1 for h in hops if h["kind"] in ("pr-review-round", "pr-review"))
+            facts = timelines.get(pr["number"]) if pr else None
+            # Rounds come from the PR's own kiro-review labels; the hop count is the
+            # fallback for a PR whose timeline was not read.
+            rounds = facts["rounds"] if facts else sum(1 for h in hops if h["kind"] == "pr-review-round")
             checks = None
             if pr and isinstance(pr.get("statusCheckRollup"), list):
                 states = [c.get("conclusion") or c.get("state") for c in pr["statusCheckRollup"]]
@@ -744,6 +1001,18 @@ class Factory:
                 stage_since = _iso_to_ts(pr.get("mergedAt") if stage == "shipped" else pr.get("updatedAt"))
             else:
                 stage_since = _iso_to_ts(issue.get("updatedAt"))
+            created_at = _iso_to_ts(issue.get("createdAt"))
+            merged_at = _iso_to_ts(pr.get("mergedAt")) if pr else None
+            ready_at = facts["ready_at"] if facts else None
+            # Agent time: issue opened -> the pipeline's last word. Owner time: that -> merge.
+            # Only items the pipeline finished count: a PR the approver escalated
+            # (needs-owner) passed the gate but is not ready.
+            agent_cycle_s = (
+                ready_at - created_at
+                if stage in ("ready", "shipped") and ready_at and created_at and ready_at >= created_at
+                else None
+            )
+            merge_wait_s = merged_at - ready_at if merged_at and ready_at and merged_at >= ready_at else None
             items.append({
                 "issue": num,
                 "title": issue.get("title", ""),
@@ -767,6 +1036,11 @@ class Factory:
                 "docs_pr": {"number": docs_prs[pr["number"]]["number"], "url": docs_prs[pr["number"]].get("url")}
                 if pr and pr["number"] in docs_prs else None,
                 "rounds": rounds,
+                "ready_at": ready_at,
+                "agent_cycle_s": agent_cycle_s,
+                "merge_wait_s": merge_wait_s,
+                "parked_ever": bool(facts and facts["parked"]),
+                "gates": facts["gates"] if facts else [],
                 "hops": [
                     {
                         "id": h["id"], "agent": h["agent"], "kind": h["kind"], "outcome": h["outcome"],
@@ -788,6 +1062,15 @@ class Factory:
         # A closed issue that never shipped (a smoke test cleaned up, a test issue closed
         # by hand, an abandoned fast lane) is history, not work in a stage. Drop it.
         items = [it for it in items if not (it["state"] == "CLOSED" and it["stage"] != "shipped")]
+        # An agent-owned stage with no live run and no activity for an hour is stuck:
+        # nothing will move it until someone re-labels it (for example a PR left at
+        # kiro-ready-to-merge from before the approver existed).
+        for it in items:
+            it["stuck"] = (
+                it["stage"] in AGENT_STAGES
+                and not it["live_agent"]
+                and now - (it["last_activity"] or now) > STUCK_AFTER_S
+            )
         # Newest activity first, in every column.
         items.sort(key=lambda it: -(it["last_activity"] or 0))
         return items
@@ -894,38 +1177,66 @@ class Factory:
     # -- Stats ----------------------------------------------------------------
 
     @staticmethod
-    def _stats(board: list[dict[str, Any]], runs: list[dict[str, Any]]) -> dict[str, Any]:
+    def _stats(
+        board: list[dict[str, Any]],
+        runs: list[dict[str, Any]],
+        timelines: dict[int, dict[str, Any]] | None = None,
+        dispatch_failures: list[dict[str, Any]] | None = None,
+        now: float | None = None,
+    ) -> dict[str, Any]:
+        """Headline numbers. Pure over its inputs, so it is unit-tested.
+
+        median_cycle_s     issue opened -> kiro-approved-to-merge (agent time only)
+        median_merge_wait_s kiro-approved-to-merge -> merged (owner time)
+        pass_rate          share of delivery-gate comments that read PASS, across every
+                           delivery PR whose timeline was read, closed ones included
+        first_pass_rate    share of delivery PRs whose first gate result was PASS
+        run_success_rate   completed agent runs / (agent runs + lifecycle dispatches that
+                           failed before reaching an agent, e.g. HTTP 401 or 503), 7 days
+        """
+        timelines = timelines or {}
+        dispatch_failures = dispatch_failures or []
+        now = now if now is not None else time.time()
         by_stage = {s: 0 for s in STAGE_IDS}
         for it in board:
             by_stage[it["stage"]] = by_stage.get(it["stage"], 0) + 1
-        week_ago = time.time() - 7 * 86400
-        cycle = []
-        for it in board:
-            if it["stage"] in ("ready", "shipped") and it.get("created_at") and it.get("stage_since"):
-                cycle.append(it["stage_since"] - it["created_at"])
-        finished = [it for it in board if it["stage"] in ("ready", "shipped", "parked")]
-        parked = [it for it in board if it["stage"] == "parked"]
-        completed = [r for r in runs if r["outcome"] == "completed"]
-        failed = [r for r in runs if r["outcome"] not in ("completed", "running")]
+        week_ago = now - 7 * 86400
+        cycle = [it["agent_cycle_s"] for it in board if it.get("agent_cycle_s") is not None]
+        waits = [it["merge_wait_s"] for it in board if it.get("merge_wait_s") is not None]
+        gates = [g for facts in timelines.values() for g in facts.get("gates") or []]
+        firsts = [facts["gates"][0] for facts in timelines.values() if facts.get("gates")]
         week_runs = [r for r in runs if (r.get("started_at") or 0) >= week_ago]
+        completed = [r for r in week_runs if r["outcome"] == "completed"]
+        failed = [r for r in week_runs if r["outcome"] not in ("completed", "running")]
         credits = sum((r.get("session") or {}).get("credits") or 0 for r in runs)
         week_credits = sum((r.get("session") or {}).get("credits") or 0 for r in week_runs)
+        stuck = [it for it in board if it.get("stuck")]
+        attempts = len(completed) + len(failed) + len(dispatch_failures)
+        rounds = [it["rounds"] for it in board if it.get("pr") and it.get("rounds")]
         return {
-            "in_flight": sum(1 for it in board if it["stage"] not in ("ready", "shipped", "parked")),
+            "in_flight": sum(1 for it in board if it["stage"] in AGENT_STAGES and not it.get("stuck")),
+            "stuck": len(stuck),
+            "waiting_owner": by_stage.get("needs-owner", 0) + by_stage.get("ready", 0),
             "ready": by_stage.get("ready", 0),
             "parked": by_stage.get("parked", 0),
             "shipped": by_stage.get("shipped", 0),
             "by_stage": by_stage,
             "median_cycle_s": statistics.median(cycle) if cycle else None,
-            "pass_rate": round(100 * (len(finished) - len(parked)) / len(finished)) if finished else None,
+            "median_merge_wait_s": statistics.median(waits) if waits else None,
+            "avg_rounds": round(statistics.mean(rounds), 2) if rounds else None,
+            "pass_rate": round(100 * sum(1 for g in gates if g["result"] == "PASS") / len(gates)) if gates else None,
+            "first_pass_rate": round(100 * sum(1 for g in firsts if g["result"] == "PASS") / len(firsts)) if firsts else None,
+            "gate_results": len(gates),
+            "parked_ever": sum(1 for facts in timelines.values() if facts.get("parked")),
             "runs_total": len(runs),
             "runs_week": len(week_runs),
             "runs_completed": len(completed),
             "runs_failed": len(failed),
+            "dispatch_failed": len(dispatch_failures),
             "live_runs": sum(1 for r in runs if r.get("live")),
             "credits_total": round(credits, 2),
             "credits_week": round(week_credits, 2),
-            "run_success_rate": round(100 * len(completed) / (len(completed) + len(failed))) if (completed or failed) else None,
+            "run_success_rate": round(100 * len(completed) / attempts) if attempts else None,
         }
 
     @staticmethod
@@ -1023,13 +1334,20 @@ class Factory:
             else:
                 repo = self.config.repo
                 gh = self._github(repo)
+                self.usage.refresh()
                 runs = self._webhook_runs(repo)
-                board = self._board(gh, runs)
+                timelines = self._pr_timelines(repo, gh["prs"])
+                board = self._board(gh, runs, timelines)
+                failures = self._dispatch_failures(gh)
+                stats = self._stats(board, runs, timelines, failures)
+                stats["learner"] = self._learner(repo, gh)
+                if self.usage.error:
+                    gh["errors"].append(self.usage.error)
                 snapshot = {
                     "generated_at": now,
                     "repo": repo,
                     "stages": [{"id": s, "label": lab, "agent": ag} for s, lab, ag in STAGES],
-                    "stats": self._stats(board, runs),
+                    "stats": stats,
                     "board": board,
                     "runs": runs[:120],
                     "agents": self._agents(runs),

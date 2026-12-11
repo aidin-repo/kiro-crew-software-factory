@@ -17,6 +17,7 @@ type Item = {
   issue: number; title: string; url: string; state: string; labels: string[]; stage: string; stage_since: number | null
   created_at: number | null; closed_at: number | null; pr: PR | null; docs_pr: { number: number; url: string } | null
   rounds: number; hops: Hop[]; live_agent: string | null; credits: number; last_activity: number | null
+  ready_at?: number | null; agent_cycle_s?: number | null; merge_wait_s?: number | null; parked_ever?: boolean; stuck?: boolean
 }
 type Session = {
   found: boolean; agent?: string; model?: string; effort?: string; status?: string; title?: string; tool_calls: number
@@ -42,6 +43,9 @@ type Stats = {
   in_flight: number; ready: number; parked: number; shipped: number; by_stage: Record<string, number>; median_cycle_s: number | null
   pass_rate: number | null; runs_total: number; runs_week: number; runs_completed: number; runs_failed: number; live_runs: number
   credits_total: number; credits_week: number; run_success_rate: number | null
+  stuck?: number; waiting_owner?: number; median_merge_wait_s?: number | null; avg_rounds?: number | null
+  first_pass_rate?: number | null; gate_results?: number; parked_ever?: number; dispatch_failed?: number
+  learner?: { prs: number; merged: number; closed_unmerged: number; open: number; lessons: number | null; last_pr_at: number | null }
 }
 type CostIssue = { issue: number; title: string; url: string; stage: string; pr: number | null; hops: number; rounds: number; credits: number; by_agent: Record<string, number>; last_activity: number | null }
 type CostAgent = { agent: string; runs: number; credits: number; model_calls: number; tool_calls: number; duration_ms: number; avg_credits: number | null; credits_per_minute: number | null }
@@ -303,6 +307,7 @@ function BoardCard({ it, onOpen }: { it: Item; onOpen: () => void }) {
       <div className="sf-row" style={{ justifyContent: 'space-between', marginBottom: 4 }}>
         <span className="sf-mono" style={{ color: 'var(--muted)' }}>#{it.issue}</span>
         {live && <Pill tone="var(--accent)"><span className="sf-dot sf-pulse" style={{ background: 'var(--accent)', width: 7, height: 7 }} />{shortAgent(it.live_agent!)}</Pill>}
+        {!live && it.stuck && <Pill tone="var(--danger)">stuck</Pill>}
         {!live && it.pr?.checks && <span className="sf-dot" title={`CI ${it.pr.checks}`} style={{ background: it.pr.checks === 'passing' ? 'var(--ok)' : it.pr.checks === 'failing' ? 'var(--danger)' : 'var(--warn)' }} />}
       </div>
       <div className="sf-cardtitle">{it.title}</div>
@@ -384,12 +389,15 @@ function IssueDrawer({ it, runs, onClose, onWatch }: { it: Item; runs: Run[]; on
         <dt>Opened</dt><dd>{fmtTime(it.created_at)}</dd>
         <dt>In stage since</dt><dd>{fmtAgo(it.stage_since)}</dd>
         <dt>Review rounds</dt><dd>{it.rounds}</dd>
+        <dt>Agent time</dt><dd>{it.agent_cycle_s != null ? fmtDur(it.agent_cycle_s * 1000) : '–'}</dd>
+        <dt>Merge wait</dt><dd>{it.merge_wait_s != null ? fmtDur(it.merge_wait_s * 1000) : '–'}</dd>
+        <dt>Ever parked</dt><dd>{it.parked_ever ? 'yes' : 'no'}</dd>
         <dt>Credits</dt><dd>{it.credits.toFixed(2)}</dd>
         <dt>CI</dt><dd>{it.pr?.checks ?? '–'}</dd>
         <dt>Labels</dt><dd style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>{[...it.labels, ...(it.pr?.labels ?? [])].filter(l => l.startsWith('kiro-')).map(l => <span key={l} className="sf-chip">{l}</span>)}</dd>
       </dl>
       <CardTitle>Hops</CardTitle>
-      {hops.length === 0 && <div className="sf-empty">No agent run is linked to this issue on this gateway yet.</div>}
+      {hops.length === 0 && <div className="sf-empty">No agent run is linked to this issue on this gateway (it ran on another machine, or before its transcript was kept).</div>}
       <div className="sf-tl">
         {hops.map(({ hop, run }) => (
           <div className="sf-tli" key={hop.id}>
@@ -915,13 +923,16 @@ export default function SoftwareFactory() {
           <>
             <div className="sf-stats">
               <StatCard label="In flight" value={String(state.stats.in_flight)} accent />
+              <StatCard label="Stuck (idle > 1h)" value={String(state.stats.stuck ?? 0)} />
               <StatCard label="Ready to merge" value={String(state.stats.ready)} />
-              <StatCard label="Parked" value={String(state.stats.parked)} />
               <StatCard label="Shipped" value={String(state.stats.shipped)} />
-              <StatCard label="Median issue → ready" value={state.stats.median_cycle_s != null ? fmtDur(state.stats.median_cycle_s * 1000) : '–'} />
-              <StatCard label="Pass rate" value={state.stats.pass_rate != null ? `${state.stats.pass_rate}%` : '–'} />
-              <StatCard label="Agent runs (7d)" value={`${state.stats.runs_week}`} />
+              <StatCard label="Median agent time" value={state.stats.median_cycle_s != null ? fmtDur(state.stats.median_cycle_s * 1000) : '–'} />
+              <StatCard label="Median merge wait" value={state.stats.median_merge_wait_s != null ? fmtDur(state.stats.median_merge_wait_s * 1000) : '–'} />
+              <StatCard label="Review rounds / PR" value={state.stats.avg_rounds != null ? String(state.stats.avg_rounds) : '–'} />
+              <StatCard label={`Gate pass (${state.stats.gate_results ?? 0})`} value={state.stats.pass_rate != null ? `${state.stats.pass_rate}%` : '–'} />
+              <StatCard label="Run success (7d)" value={state.stats.run_success_rate != null ? `${state.stats.run_success_rate}%` : '–'} />
               <StatCard label="Credits (7d)" value={state.stats.credits_week.toFixed(1)} />
+              <StatCard label="Lessons" value={state.stats.learner?.lessons != null ? String(state.stats.learner.lessons) : '–'} />
             </div>
             <div className="sf-row" style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
               <Tabs value={tab} onChange={setTab} items={[['board', 'Board'], ['runs', 'Agent runs'], ['agents', 'Agents'], ['costs', 'Costs'], ['infra', 'Infrastructure']]} />
