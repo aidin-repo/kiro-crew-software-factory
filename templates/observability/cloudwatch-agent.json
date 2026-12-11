@@ -1,0 +1,41 @@
+{
+  "agent": {
+    "run_as_user": "__USER__",
+    "metrics_collection_interval": 60
+  },
+  "opentelemetry": {
+    "collect": {
+      "otlp": {
+        "grpc_endpoint": "127.0.0.1:4317",
+        "http_endpoint": "127.0.0.1:4318",
+        "span_metrics_enabled": true
+      }
+    }
+  },
+  "logs": {
+    "logs_collected": {
+      "files": {
+        "collect_list": [
+          {
+            "file_path": "__HOME__/.kiro/crew/security_events.jsonl",
+            "log_group_name": "/kiro-factory/security-events",
+            "log_stream_name": "{instance_id}",
+            "retention_in_days": 30
+          },
+          {
+            "file_path": "__HOME__/.kiro/crew/notifications.jsonl",
+            "log_group_name": "/kiro-factory/agent-reports",
+            "log_stream_name": "{instance_id}",
+            "retention_in_days": 30
+          },
+          {
+            "file_path": "__HOME__/actions-runner-*/_diag/Worker_*.log",
+            "log_group_name": "/kiro-factory/runner",
+            "log_stream_name": "{instance_id}",
+            "retention_in_days": 14
+          }
+        ]
+      }
+    }
+  }
+}
