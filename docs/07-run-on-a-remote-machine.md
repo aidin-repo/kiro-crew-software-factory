@@ -172,3 +172,31 @@ scripts/preflight.sh OWNER/REPO2
 - **New toolchains need rules.** If the new repository builds with something other than `git`, `gh`, `node`, `npm` and `npx`, add a rule and make sure the program is in `/usr/bin` (doc 05, section 5.5); `scripts/setup-gateway.sh --check` lists what it checks.
 - **Capacity is shared.** The gateway runs at most six webhook turns at once across all repositories; extra hops get HTTP 429 and the job fails. Re-add the label to retry.
 - **Session keys include the repository**, so hops on different repositories never collide (`session_busy`).
+
+## 7.10 Send telemetry to CloudWatch (optional)
+
+Everything the factory records stays on the gateway host unless you send it somewhere. Kiro Crew exports metrics and traces over OTLP; the log files need an agent that reads them. On EC2 one CloudWatch agent does both:
+
+```
+Kiro Crew -> OTLP http://127.0.0.1:4318 -> CloudWatch agent -> CloudWatch metrics + X-Ray traces
+log files ------------------------------> CloudWatch agent -> CloudWatch Logs /kiro-factory/*
+```
+
+| Signal | What it holds | Where it lands |
+|---|---|---|
+| Metrics | Kiro Crew's own counters (turns, credits, tool calls) | CloudWatch, query with Query Studio |
+| Traces | One per agent turn: model, credits, one span per tool call. No prompt or reply text, tool arguments or file paths | X-Ray Transaction Search; CloudWatch Omni shows the same data |
+| `/kiro-factory/security-events` | Every tool approval and refusal (`security_events.jsonl`) | CloudWatch Logs, 30 days |
+| `/kiro-factory/agent-reports` | Each run's final report (`notifications.jsonl`) | CloudWatch Logs, 30 days |
+| `/kiro-factory/runner` | Actions runner job logs | CloudWatch Logs, 14 days |
+
+1. Attach the AWS managed policy **CloudWatchAgentServerPolicy** to the instance role (IAM console → Roles → the instance's role → Add permissions). No access key is stored on the machine; the agent signs with the role. **If the role has a permissions boundary** (an instance made by `kirocrew cloud launch` does), the boundary must allow the same actions, or every write is refused with "no permissions boundary allows". Open the boundary policy itself (the role's Permissions tab → Permissions boundary → its name) and add one statement allowing `cloudwatch:PutMetricData`, `logs:CreateLogGroup`, `logs:CreateLogStream`, `logs:PutLogEvents`, `logs:PutRetentionPolicy`, `logs:DescribeLogGroups`, `logs:DescribeLogStreams`, `xray:PutTraceSegments`, `xray:PutTelemetryRecords` and `ec2:DescribeTags` on `*`. The change can take a few minutes to reach every service.
+2. In the factory folder, run `scripts/setup-cloudwatch.sh`. It installs CloudWatch agent 1.300070.0 or newer (the distribution package can be older than its OTLP receiver), writes `/opt/aws/amazon-cloudwatch-agent/etc/kiro-factory.json` from `templates/observability/cloudwatch-agent.json`, starts the agent as your user, turns on X-Ray Transaction Search, and sets `telemetry.otlp_endpoint`, `telemetry.traces_enabled` and `telemetry.traces_otlp_endpoint` to the loopback agent.
+3. `kirocrew restart`, then `scripts/setup-cloudwatch.sh --check`. Every line must be PASS.
+4. Turn on **Transaction Search** once, or traces are received and dropped: CloudWatch → Settings → X-Ray traces → Transaction Search → Enable. The script tries it, but `CloudWatchAgentServerPolicy` does not include `xray:UpdateTraceSegmentDestination`, so on most roles it is a console step.
+5. Confirm with the agent's own log: `grep ' E! ' /opt/aws/amazon-cloudwatch-agent/logs/amazon-cloudwatch-agent.log | tail` should show nothing new. A log group's stored size reads 0 for a while even when data arrives.
+
+- **Loopback only.** The agent listens on `127.0.0.1`; Kiro Crew accepts plain `http://` only to a loopback host. Never bind the agent to `0.0.0.0` on this machine.
+- **The security log is sensitive.** It names commands and paths. Keep `/kiro-factory/*` in this account and restrict who can read it.
+- **Another backend.** To send to Grafana, Datadog or Langfuse instead, keep the Kiro Crew settings and change only the collector's exporter.
+- **Undo.** `sudo /opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl -a stop`, then set the three Kiro Crew settings back to empty and `false`.

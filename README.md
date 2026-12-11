@@ -100,6 +100,8 @@ Then write a real issue and add `kiro-deliver`. Watch the labels move on the iss
 
 **5. Optional: the weekly learner.** A `factory-learner` Bot on a Kiro Crew schedule reads how you corrected the agents each week and proposes rules for `.github/kiro-lessons.md` in one `kiro-learn` PR. Merge it and every agent follows the rules from the next label on. No webhook or secrets; setup in [doc 05, section 5.10](docs/05-kiro-crew-setup.md#510-set-up-the-weekly-learner-bot).
 
+**6. Optional: CloudWatch.** `scripts/setup-cloudwatch.sh` sends Kiro Crew's metrics and agent traces (no prompt text) and the security, report and runner logs to CloudWatch through a local agent; CloudWatch Omni shows the same data ([doc 07, section 7.10](docs/07-run-on-a-remote-machine.md#710-send-telemetry-to-cloudwatch-optional)).
+
 **More repositories.** One machine can serve several. Step 1, the Kiro Crew side, is done once; for each new repository run `setup-github.sh`, `install-into-repo.sh` and `install-runner.sh` with its own runner folder and name ([doc 07, section 7.9](docs/07-run-on-a-remote-machine.md#79-more-than-one-repository-on-one-machine)).
 
 ## Security model
