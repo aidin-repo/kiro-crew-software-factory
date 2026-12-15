@@ -632,6 +632,10 @@ class Gateway:
 
     def spawn(self, task: str, label: str) -> str:
         res = self._call("POST", "/api/spawn", {
+            # "auto" is what the App Kit SDK passes for an app's own agent: without it the
+            # run parks on the owner's spawn-approval prompt and the eval never starts.
+            # The evaluator's tools are read, glob and grep only, so auto approves reads.
+            "approval_mode": "auto",
             "task": task, "agent": EVALUATOR_AGENT, "label": label[:80], "max_turns": 120,
             "include_memory": False, "include_lessons": False, "include_project": False,
         })
@@ -739,6 +743,9 @@ class Evals:
             st: dict[str, Any] = {}
             while time.time() < deadline:
                 st = self.gateway.status(run_id)
+                waiting = bool(st.get("awaiting_approval")) and not st.get("turns")
+                if waiting != self.get(eval_id).get("awaiting_approval", False):
+                    self._status(eval_id, awaiting_approval=waiting)
                 if st.get("done") or st.get("status") in ("done", "completed", "failed", "cancelled", "error"):
                     break
                 time.sleep(4)

@@ -893,7 +893,7 @@ type EvalScore = { agent: string; check: string; result: string; evidence: strin
 type EvalFinding = { id: string; severity: string; agent: string; what: string; evidence: string; fix: { type: string; target: string; change: string } }
 type EvalReport = { summary: string; overall: { score: number | null; verdict: string }; scores: EvalScore[]; findings: EvalFinding[]; human_steps: string[] }
 type EvalRow = { id: string; repo: string; pr: number; state: string; started_at: number | null; finished_at: number | null; error?: string | null; numbers?: EvalNumbers; credits?: number | null; score?: number | null; verdict?: string | null }
-type EvalFull = EvalRow & { checks?: EvalCheck[]; report?: EvalReport; hops?: { n: number; agent: string; kind: string; outcome: string; duration_ms: number; credits: number; tool_calls: number }[] }
+type EvalFull = EvalRow & { awaiting_approval?: boolean; checks?: EvalCheck[]; report?: EvalReport; hops?: { n: number; agent: string; kind: string; outcome: string; duration_ms: number; credits: number; tool_calls: number }[] }
 
 const LEVEL_TONE: Record<string, string> = { pass: 'var(--ok)', warn: 'var(--warn)', fail: 'var(--danger)', info: 'var(--info)', 'n/a': 'var(--muted)', high: 'var(--danger)', medium: 'var(--warn)', low: 'var(--info)' }
 const scoreTone = (s: number | null | undefined) => (s == null ? 'var(--muted)' : s >= 80 ? 'var(--ok)' : s >= 50 ? 'var(--warn)' : 'var(--danger)')
@@ -1002,7 +1002,7 @@ function EvalDrawer({ id, api, onClose }: { id: string; api: ReturnType<typeof u
               <span><b>{fmtDur(n.wait_s * 1000)}</b>waiting</span><span><b>{n.rounds}</b>review rounds</span><span><b>{n.refusals}</b>refused commands</span>
             </div>
           )}
-          {evalBusy(ev.state) && <div className="sf-text" style={{ marginBottom: 12 }}><Activity size={13} className="sf-pulse" style={{ color: 'var(--accent)', verticalAlign: -2 }} /> {ev.state === 'collecting' ? 'Collecting runs and GitHub record…' : 'The evaluator is reading the trace…'}</div>}
+          {evalBusy(ev.state) && <div className="sf-text" style={{ marginBottom: 12 }}><Activity size={13} className="sf-pulse" style={{ color: 'var(--accent)', verticalAlign: -2 }} /> {ev.state === 'collecting' ? 'Collecting runs and GitHub record…' : ev.awaiting_approval ? 'Waiting for your approval to start the evaluator (dashboard Approvals).' : 'The evaluator is reading the trace…'}</div>}
           {rep && (
             <>
               <div className="sf-label">Summary</div>
