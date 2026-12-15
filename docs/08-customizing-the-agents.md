@@ -65,7 +65,7 @@ Each template names its model in the `model` field: `claude-opus-5.5` for the pl
 `tools` is what the agent can see; `allowedTools` is what kiro-cli would auto-approve on an interactive surface. In a webhook run neither grants shell or file access by itself (doc 05, section 5.5): a call runs only if a `hooks.auto_approve_tools` rule matches it and the program is trusted. So:
 
 - To **give** a role a new ability: add the tool to `tools` and `allowedTools`, add a rule for the program, make sure the program is in `/usr/bin`.
-- To **take away** an ability: remove the tool from `tools`. The planner, for instance, has `write` only so it can create the spec file under `/tmp`; its prompt forbids writing anywhere else, and the gate would reject a PR touching files outside the `files` block anyway, but removing `write` from the reviewer would stop it from creating its review body file.
+- To **take away** an ability: remove the tool from `tools`. The planner, for instance, has `write` only so it can create the spec file under `<workspace>/.kiro-tmp/`; its prompt forbids writing anywhere else, and the gate would reject a PR touching files outside the `files` block anyway, but removing `write` from the reviewer would stop it from creating its review body file.
 - `web_fetch`, `web_search`, `use_subagent`: not in any shipped template, on purpose. The prompts also say "never delegate to a sub-agent". Adding them widens what untrusted issue text can reach.
 
 ## 8.5 Add a role

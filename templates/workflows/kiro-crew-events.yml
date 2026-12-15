@@ -107,6 +107,10 @@ jobs:
     if: github.event_name == 'issues' && github.event.action == 'labeled' && github.event.label.name == 'kiro-approved'
     runs-on: [self-hosted, kirocrew]
     timeout-minutes: 5
+    # issues: write only for the label clean-up step after the dispatch.
+    permissions:
+      contents: read
+      issues: write
     concurrency:
       group: kiro-crew-issue-${{ github.event.issue.number }}
       cancel-in-progress: false
@@ -123,6 +127,16 @@ jobs:
           KIROCREW_WEBHOOK_TOKEN: ${{ secrets.KIROCREW_WEBHOOK_TOKEN_IMPLEMENTER }}
           KIROCREW_WEBHOOK_SIGNING_SECRET: ${{ secrets.KIROCREW_WEBHOOK_SIGNING_SECRET_IMPLEMENTER }}
         run: python3 "$KIRO_WORKSPACE/.github/scripts/dispatch_kiro_event.py"
+      # Runs only after the dispatcher accepted the owner's approval. Once kiro-approved is
+      # on, kiro-deliver (the request) and kiro-needs-owner (the planner's hold) are stale;
+      # leaving them makes the issue read "approved" and "needs owner" at once. Removing a
+      # label fires no `labeled` event, and github.token never re-triggers this workflow.
+      - name: Clear stale intake labels
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ github.event.issue.number }}
+          REPO: ${{ github.repository }}
+        run: gh issue edit "$ISSUE" --repo "$REPO" --remove-label kiro-deliver --remove-label kiro-needs-owner
 
   issue-task:
     if: github.event_name == 'issues' && github.event.action == 'labeled' && github.event.label.name == 'kiro-task'
