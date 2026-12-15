@@ -228,3 +228,64 @@ def test_evals_id_is_validated(tmp_path):
 
     with pytest.raises(ValueError):
         runner.get("../../etc")
+
+
+def write_status(tmp_path, eval_id, **fields):
+    d = tmp_path / "evals" / eval_id
+    d.mkdir(parents=True)
+    (d / "status.json").write_text(json.dumps({"id": eval_id, **fields}))
+
+
+def test_recover_resumes_a_started_judge(tmp_path):
+    import time
+
+    reply = "```json\n" + json.dumps({"summary": "s", "overall": {"score": 55}, "scores": [], "findings": []}) + "\n```"
+    write_status(tmp_path, "r-pr132-1", state="judging", spawn_id="run_9", started_at=time.time() - 60, pr=132, repo="o/r")
+    runner = evals.Evals(tmp_path, fake_collect, gateway=FakeGateway(reply))
+    runner.recover()
+    st = wait_done(runner, "r-pr132-1")
+    assert st["state"] == "done" and st["report"]["overall"]["score"] == 55
+    assert runner.running() is None
+
+
+def test_recover_fails_an_eval_that_never_started_its_judge(tmp_path):
+    import time
+
+    write_status(tmp_path, "r-pr1-1", state="collecting", started_at=time.time() - 30)
+    write_status(tmp_path, "r-pr2-1", state="judging", spawn_id="old", started_at=time.time() - evals.JUDGE_TIMEOUT_S - 5)
+    runner = evals.Evals(tmp_path, fake_collect, gateway=FakeGateway(""))
+    runner.recover()
+    assert runner.get("r-pr1-1")["state"] == "failed" and "restarted" in runner.get("r-pr1-1")["error"]
+    assert runner.get("r-pr2-1")["state"] == "failed"
+    assert runner.running() is None
+    assert "id" in runner.start("o/r", 3)
+
+
+class SlowGateway(FakeGateway):
+    def __init__(self):
+        super().__init__("")
+        self.cancelled = []
+
+    def status(self, run_id):
+        return {"done": False, "awaiting_approval": True}
+
+    def cancel(self, run_id):
+        self.cancelled.append(run_id)
+
+
+def test_cancel_stops_the_judge_and_frees_the_slot(tmp_path):
+    import time
+
+    gw = SlowGateway()
+    runner = evals.Evals(tmp_path, fake_collect, gateway=gw)
+    eval_id = runner.start("o/r", 7)["id"]
+    for _ in range(200):
+        if runner.get(eval_id).get("awaiting_approval"):
+            break
+        time.sleep(0.02)
+    assert runner.get(eval_id)["awaiting_approval"] is True
+    assert runner.cancel(eval_id)["state"] == "cancelled"
+    assert gw.cancelled == ["run_1"] and runner.running() is None
+    time.sleep(0.1)
+    assert runner.get(eval_id)["state"] == "cancelled"
+    assert runner.cancel(eval_id)["error"] == "eval is not running"

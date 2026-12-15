@@ -906,14 +906,21 @@ function EvalsView({ state, api }: { state: State; api: ReturnType<typeof useApp
   const [err, setErr] = useState<string | null>(null)
   const [starting, setStarting] = useState(false)
   const [open, setOpen] = useState<string | null>(null)
+  const [serverRunning, setServerRunning] = useState<string | null>(null)
   const load = useCallback(async () => {
     try {
-      const d = (await api.get(`${API}/evals`)) as { evals: EvalRow[]; judge_problem: string }
+      const d = (await api.get(`${API}/evals`)) as { evals: EvalRow[]; judge_problem: string; running?: string | null }
       setRows(d.evals || [])
       setProblem(d.judge_problem || '')
+      setServerRunning(d.running ?? null)
     } catch (e) { setErr(e instanceof Error ? e.message : String(e)) }
   }, [api])
-  const running = rows.some(r => evalBusy(r.state))
+  // The backend's own slot decides, not the rows: a row left 'judging' by a restart must not block the button.
+  const running = !!serverRunning
+  const cancel = async (id: string) => {
+    try { await api.post(`${API}/evals/${encodeURIComponent(id)}/cancel`, {}) } catch (e) { setErr(e instanceof Error ? e.message : String(e)) }
+    await load()
+  }
   useEffect(() => {
     void load()
     const t = window.setInterval(() => void load(), running ? 4000 : 20000)
@@ -952,7 +959,7 @@ function EvalsView({ state, api }: { state: State; api: ReturnType<typeof useApp
       </Card></div>
       {rows.length === 0 ? <div className="sf-empty">No evals yet.</div> : (
         <table className="sf-table">
-          <thead><tr><th>PR</th><th>Started</th><th>State</th><th>Score</th><th>Runs</th><th>Pipeline credits</th><th>Waits</th><th>Checks</th><th>Eval credits</th></tr></thead>
+          <thead><tr><th>PR</th><th>Started</th><th>State</th><th>Score</th><th>Runs</th><th>Pipeline credits</th><th>Waits</th><th>Checks</th><th>Eval credits</th><th /></tr></thead>
           <tbody>
             {rows.map(r => (
               <tr key={r.id} onClick={() => setOpen(r.id)} style={{ cursor: 'pointer' }}>
@@ -965,6 +972,7 @@ function EvalsView({ state, api }: { state: State; api: ReturnType<typeof useApp
                 <td>{r.numbers ? fmtDur(r.numbers.wait_s * 1000) : '–'}</td>
                 <td>{r.numbers ? <><span style={{ color: 'var(--danger)' }}>{r.numbers.fails} fail</span> · <span style={{ color: 'var(--warn)' }}>{r.numbers.warns} warn</span></> : '–'}</td>
                 <td>{r.credits != null ? Number(r.credits).toFixed(1) : '–'}</td>
+                <td>{evalBusy(r.state) && <button className="sf-btn" onClick={e => { e.stopPropagation(); void cancel(r.id) }}><X size={12} /> Cancel</button>}</td>
               </tr>
             ))}
           </tbody>

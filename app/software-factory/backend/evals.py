@@ -647,6 +647,9 @@ class Gateway:
     def status(self, run_id: str) -> dict[str, Any]:
         return self._call("GET", f"/api/spawn/{urllib.parse.quote(run_id)}?wait_secs=8")
 
+    def cancel(self, run_id: str) -> None:
+        self._call("DELETE", f"/api/spawn/{urllib.parse.quote(run_id)}")
+
 
 # ---------------------------------------------------------------------------
 # Runner
@@ -665,6 +668,57 @@ class Evals:
         self.gateway = gateway or Gateway()
         self._lock = threading.Lock()
         self._running: str | None = None
+        self._cancelled: set[str] = set()
+
+    def recover(self) -> None:
+        """After a backend restart: resume judging an eval whose run was started, and
+        fail one that never got that far. Without this an eval left 'judging' by the
+        restart would block Run eval forever."""
+        for path in self.root.glob("*/status.json"):
+            try:
+                st = json.loads(path.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            if st.get("state") not in ("collecting", "judging"):
+                continue
+            eval_id = st.get("id") or path.parent.name
+            run_id = st.get("spawn_id")
+            age = time.time() - (st.get("started_at") or 0)
+            if run_id and age < JUDGE_TIMEOUT_S and self._running is None:
+                self._running = eval_id
+                threading.Thread(target=self._resume, args=(eval_id, run_id), daemon=True).start()
+            else:
+                self._status(eval_id, state="failed", finished_at=time.time(),
+                             error="interrupted: the app restarted before the evaluator finished; run it again")
+
+    def _resume(self, eval_id: str, run_id: str) -> None:
+        try:
+            self._judge(eval_id, run_id)
+        except Exception as exc:  # noqa: BLE001
+            self._status(eval_id, state="failed", error=_trunc(str(exc), 400), finished_at=time.time())
+        finally:
+            with self._lock:
+                self._running = None
+
+    def running(self) -> str | None:
+        return self._running
+
+    def cancel(self, eval_id: str) -> dict[str, Any]:
+        st = self.get(eval_id)
+        if st.get("state") not in ("collecting", "judging"):
+            return {"error": "eval is not running", "state": st.get("state")}
+        self._cancelled.add(eval_id)
+        note = ""
+        if st.get("spawn_id"):
+            try:
+                self.gateway.cancel(st["spawn_id"])
+            except Exception as exc:  # noqa: BLE001 - the eval is cancelled either way
+                note = f" (stopping the evaluator run failed: {_trunc(str(exc), 200)})"
+        self._status(eval_id, state="cancelled", finished_at=time.time(), error="cancelled by the owner" + note)
+        with self._lock:
+            if self._running == eval_id:
+                self._running = None
+        return {"id": eval_id, "state": "cancelled"}
 
     # -- storage
     def _dir(self, eval_id: str) -> Path:
@@ -737,35 +791,51 @@ class Evals:
                 "Read both in full (page through them with offsets), then reply with the JSON report "
                 "your instructions define, in one ```json fence, and nothing after it."
             )
+            if eval_id in self._cancelled:
+                return
             run_id = self.gateway.spawn(task, f"Eval PR #{pr}")
             self._status(eval_id, spawn_id=run_id)
-            deadline = time.time() + JUDGE_TIMEOUT_S
-            st: dict[str, Any] = {}
-            while time.time() < deadline:
-                st = self.gateway.status(run_id)
-                waiting = bool(st.get("awaiting_approval")) and not st.get("turns")
-                if waiting != self.get(eval_id).get("awaiting_approval", False):
-                    self._status(eval_id, awaiting_approval=waiting)
-                if st.get("done") or st.get("status") in ("done", "completed", "failed", "cancelled", "error"):
-                    break
-                time.sleep(4)
-            else:
-                self._status(eval_id, state="failed", error="judge timed out", finished_at=time.time())
-                return
-            result = str(st.get("result") or "")
-            (d / "judge.txt").write_text(result, encoding="utf-8")
-            report = parse_report(result)
-            if report is None:
-                self._status(eval_id, state="failed", error=_trunc(st.get("error") or "judge reply had no JSON report", 400),
-                             finished_at=time.time(), credits=st.get("credits"))
-                return
-            self._status(eval_id, state="done", report=report, finished_at=time.time(),
-                         credits=st.get("credits"), judge_elapsed=st.get("elapsed"))
+            self._judge(eval_id, run_id)
         except Exception as exc:  # noqa: BLE001 - record and free the slot
-            self._status(eval_id, state="failed", error=_trunc(str(exc), 400), finished_at=time.time())
+            if eval_id not in self._cancelled:
+                self._status(eval_id, state="failed", error=_trunc(str(exc), 400), finished_at=time.time())
         finally:
             with self._lock:
-                self._running = None
+                if self._running == eval_id:
+                    self._running = None
+
+    def _judge(self, eval_id: str, run_id: str) -> None:
+        """Poll the evaluator run to its end and store the parsed report."""
+        d = self._dir(eval_id)
+        started = self.get(eval_id).get("started_at") or time.time()
+        deadline = started + JUDGE_TIMEOUT_S
+        st: dict[str, Any] = {}
+        while time.time() < deadline:
+            if eval_id in self._cancelled:
+                return
+            st = self.gateway.status(run_id)
+            waiting = bool(st.get("awaiting_approval")) and not st.get("turns")
+            if waiting != self.get(eval_id).get("awaiting_approval", False):
+                self._status(eval_id, awaiting_approval=waiting)
+            if st.get("done") or st.get("status") in ("done", "completed", "failed", "cancelled", "error"):
+                break
+            time.sleep(4)
+        else:
+            self._status(eval_id, state="failed", error="judge timed out", finished_at=time.time())
+            try:
+                self.gateway.cancel(run_id)
+            except Exception:  # noqa: BLE001
+                pass
+            return
+        result = str(st.get("result") or "")
+        (d / "judge.txt").write_text(result, encoding="utf-8")
+        report = parse_report(result)
+        if report is None:
+            self._status(eval_id, state="failed", error=_trunc(st.get("error") or "judge reply had no JSON report", 400),
+                         finished_at=time.time(), credits=st.get("credits"))
+            return
+        self._status(eval_id, state="done", report=report, finished_at=time.time(),
+                     credits=st.get("credits"), judge_elapsed=st.get("elapsed"))
 
 
 def select_runs(all_runs: list[dict[str, Any]], pr: int, issue_n: int | None) -> list[dict[str, Any]]:

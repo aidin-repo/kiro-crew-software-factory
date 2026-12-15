@@ -1419,6 +1419,7 @@ def _collect(repo: str, pr: int) -> dict[str, Any]:
 
 
 EVALS = evals.Evals(DATA_DIR, _collect)
+EVALS.recover()
 
 # ---------------------------------------------------------------------------
 # HTTP
@@ -1460,7 +1461,8 @@ class Handler(BaseHTTPRequestHandler):
                 run_id = route[len("/runs/"):-len("/trace")]
                 self._json(200, FACTORY.run_trace(run_id))
             elif route == "/evals":
-                self._json(200, {"evals": EVALS.list(), "judge_problem": EVALS.gateway.problem(), "repo": FACTORY.config.repo})
+                self._json(200, {"evals": EVALS.list(), "running": EVALS.running(),
+                                 "judge_problem": EVALS.gateway.problem(), "repo": FACTORY.config.repo})
             elif route.startswith("/evals/"):
                 try:
                     self._json(200, EVALS.get(route[len("/evals/"):]))
@@ -1487,6 +1489,11 @@ class Handler(BaseHTTPRequestHandler):
                 FACTORY.config.save()
                 FACTORY._cache = None
             self._json(200, {"repo": repo, "repos": FACTORY.known_repos()})
+        elif route.startswith("/evals/") and route.endswith("/cancel"):
+            try:
+                self._json(200, EVALS.cancel(route[len("/evals/"):-len("/cancel")]))
+            except ValueError:
+                self._json(400, {"error": "bad eval id"})
         elif route == "/evals":
             try:
                 pr = int(body.get("pr"))
