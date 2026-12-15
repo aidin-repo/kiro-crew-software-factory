@@ -17,6 +17,9 @@ Routes (reached through the gateway proxy at ``/apps/software-factory/api/...``)
 * ``GET /api/state``                 full snapshot (board, runs, agents, stats, infra)
 * ``GET /api/runs/<run_id>/steps``   transcript steps for one run
 * ``GET /api/config`` / ``POST /api/config``   the watched repository
+* ``GET /api/evals``, ``GET /api/evals/<id>``, ``POST /api/evals {"pr": N}``
+  end-to-end trace evaluation of one delivery PR (see ``evals.py``); the only route
+  that starts work, and it starts only the app's own read-only evaluator agent
 
 Stdlib only. Run by the gateway with ``PORT`` set; binds loopback only.
 """
@@ -1405,6 +1408,18 @@ class Factory:
 
 FACTORY = Factory()
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import evals  # noqa: E402  (sits beside this file; the backend runs as a script)
+
+
+def _collect(repo: str, pr: int) -> dict[str, Any]:
+    with FACTORY._lock:
+        runs = FACTORY._webhook_runs(repo)
+    return evals.build_pack(runs, FACTORY.sessions.dir_for_key, repo, pr, Path.home() / ".kiro" / "agents", _gh)
+
+
+EVALS = evals.Evals(DATA_DIR, _collect)
+
 # ---------------------------------------------------------------------------
 # HTTP
 # ---------------------------------------------------------------------------
@@ -1444,6 +1459,13 @@ class Handler(BaseHTTPRequestHandler):
             elif route.startswith("/runs/") and route.endswith("/trace"):
                 run_id = route[len("/runs/"):-len("/trace")]
                 self._json(200, FACTORY.run_trace(run_id))
+            elif route == "/evals":
+                self._json(200, {"evals": EVALS.list(), "judge_problem": EVALS.gateway.problem(), "repo": FACTORY.config.repo})
+            elif route.startswith("/evals/"):
+                try:
+                    self._json(200, EVALS.get(route[len("/evals/"):]))
+                except ValueError:
+                    self._json(400, {"error": "bad eval id"})
             else:
                 self._json(404, {"error": "not found", "route": route})
         except Exception as exc:  # noqa: BLE001 - surface to the page instead of a dead backend
@@ -1465,6 +1487,18 @@ class Handler(BaseHTTPRequestHandler):
                 FACTORY.config.save()
                 FACTORY._cache = None
             self._json(200, {"repo": repo, "repos": FACTORY.known_repos()})
+        elif route == "/evals":
+            try:
+                pr = int(body.get("pr"))
+            except (TypeError, ValueError):
+                self._json(400, {"error": "pr must be a number"})
+                return
+            repo = str(body.get("repo") or FACTORY.config.repo)
+            if pr <= 0 or not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo):
+                self._json(400, {"error": "need a PR number and owner/name repo"})
+                return
+            res = EVALS.start(repo, pr)
+            self._json(409 if res.get("code") == "busy" else 202, res)
         else:
             self._json(404, {"error": "not found"})
 

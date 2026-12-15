@@ -1,12 +1,18 @@
 {
   "name": "software-factory",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "displayName": "Software Factory",
-  "description": "The control room for the label-driven delivery pipeline. Watches a GitHub repository's kiro-* issues and pull requests as a stage board, joins every hop to the Kiro Crew agent run that performed it (template, model, duration, credits, tool calls), lets you open a run's transcript while it is still executing, and shows the health of the runner, webhook sources and installed templates. Observes only; it never labels, dispatches or merges.",
+  "description": "The control room for the label-driven delivery pipeline. Watches a GitHub repository's kiro-* issues and pull requests as a stage board, joins every hop to the Kiro Crew agent run that performed it (template, model, duration, credits, tool calls), lets you open a run's transcript while it is still executing, and shows the health of the runner, webhook sources and installed templates. Observes only; it never labels, dispatches or merges. Its one action is Run eval: a read-only evaluator agent scores one delivery PR end to end from its full trace and recommends fixes.",
   "author": "aidin-repo",
   "license": "MIT-0",
   "iconPath": "assets/icon.png",
-  "tags": ["github", "delivery", "observability", "agents", "developer-tools"],
+  "tags": [
+    "github",
+    "delivery",
+    "observability",
+    "agents",
+    "developer-tools"
+  ],
   "highlights": [
     "Stage board: planning, implementing, review, gate, ready, parked, shipped, with time in stage and review rounds",
     "Every hop linked to its agent run: template, model, duration, credits and tool-call count",
@@ -14,10 +20,16 @@
     "Trace view: every hop as a span tree on one time axis (turns, model time, tool calls) with durations, approval waits, input and output",
     "Per-agent statistics: runs, failures, average and p90 duration, average credits, model",
     "Infrastructure health: Actions runner, inbound-webhook switch, sources, installed templates, recent workflow runs",
-    "Keeps its own run ledger so history outlives the gateway's 50-run ring"
+    "Keeps its own run ledger so history outlives the gateway's 50-run ring",
+    "Evals: one button scores a delivery PR end to end (script checks plus an Opus judge over every run and the GitHub record) and lists findings with evidence and one fix each"
   ],
-  "agents": [],
+  "agents": [
+    "agents/evaluator.json"
+  ],
   "skills": [],
+  "agentReadOnlyDirs": [
+    "evals"
+  ],
   "backend": {
     "entryPoint": "backend/server.py",
     "port": "auto",
@@ -34,15 +46,23 @@
     ]
   },
   "permissions": {
-    "api": ["/apps/software-factory/api/*"],
+    "api": [
+      "/apps/software-factory/api/*",
+      "/api/spawn",
+      "/api/spawn/*"
+    ],
     "network": true,
-    "storage": true
+    "storage": true,
+    "spawn": true
   },
   "dependencies": {
-    "optionalCommands": ["gh"]
+    "optionalCommands": [
+      "gh"
+    ]
   },
   "configuration": [
     "Log in gh on the gateway host with read access to the watched repository (set it with REPO=owner/name scripts/install-app.sh, or POST /apps/software-factory/api/config {\"repo\": \"owner/name\"}).",
-    "Run the app on the same gateway that executes the webhook hops, otherwise agent runs and transcripts are not visible."
+    "Run the app on the same gateway that executes the webhook hops, otherwise agent runs and transcripts are not visible.",
+    "Run eval needs the app restarted once after this update so the gateway hands the backend its app secret, and the owner to approve the new spawn permission on the app detail page."
   ]
 }

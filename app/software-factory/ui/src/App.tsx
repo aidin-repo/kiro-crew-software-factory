@@ -884,6 +884,190 @@ function InfraView({ infra }: { infra: Infra }) {
 // ---------------------------------------------------------------------------
 // App
 // ---------------------------------------------------------------------------
+// Evals: one delivery PR scored end to end (backend/evals.py)
+// ---------------------------------------------------------------------------
+
+type EvalCheck = { check: string; level: string; run: number | null; agent: string; evidence: string; count?: number }
+type EvalNumbers = { runs: number; credits: number; agent_ms: number; wall_s: number | null; wait_s: number; tool_calls: number; rounds: number; refusals: number; fails: number; warns: number }
+type EvalScore = { agent: string; check: string; result: string; evidence: string }
+type EvalFinding = { id: string; severity: string; agent: string; what: string; evidence: string; fix: { type: string; target: string; change: string } }
+type EvalReport = { summary: string; overall: { score: number | null; verdict: string }; scores: EvalScore[]; findings: EvalFinding[]; human_steps: string[] }
+type EvalRow = { id: string; repo: string; pr: number; state: string; started_at: number | null; finished_at: number | null; error?: string | null; numbers?: EvalNumbers; credits?: number | null; score?: number | null; verdict?: string | null }
+type EvalFull = EvalRow & { checks?: EvalCheck[]; report?: EvalReport; hops?: { n: number; agent: string; kind: string; outcome: string; duration_ms: number; credits: number; tool_calls: number }[] }
+
+const LEVEL_TONE: Record<string, string> = { pass: 'var(--ok)', warn: 'var(--warn)', fail: 'var(--danger)', info: 'var(--info)', 'n/a': 'var(--muted)', high: 'var(--danger)', medium: 'var(--warn)', low: 'var(--info)' }
+const scoreTone = (s: number | null | undefined) => (s == null ? 'var(--muted)' : s >= 80 ? 'var(--ok)' : s >= 50 ? 'var(--warn)' : 'var(--danger)')
+const evalBusy = (s: string) => s === 'collecting' || s === 'judging'
+
+function EvalsView({ state, api }: { state: State; api: ReturnType<typeof useAppApi> }) {
+  const [rows, setRows] = useState<EvalRow[]>([])
+  const [problem, setProblem] = useState('')
+  const [pr, setPr] = useState('')
+  const [err, setErr] = useState<string | null>(null)
+  const [starting, setStarting] = useState(false)
+  const [open, setOpen] = useState<string | null>(null)
+  const load = useCallback(async () => {
+    try {
+      const d = (await api.get(`${API}/evals`)) as { evals: EvalRow[]; judge_problem: string }
+      setRows(d.evals || [])
+      setProblem(d.judge_problem || '')
+    } catch (e) { setErr(e instanceof Error ? e.message : String(e)) }
+  }, [api])
+  const running = rows.some(r => evalBusy(r.state))
+  useEffect(() => {
+    void load()
+    const t = window.setInterval(() => void load(), running ? 4000 : 20000)
+    return () => window.clearInterval(t)
+  }, [load, running])
+  const prs = state.board.filter(it => it.pr).map(it => it.pr!).filter((p, i, a) => a.findIndex(x => x.number === p.number) === i)
+  const start = async () => {
+    const n = parseInt(pr, 10)
+    if (!n) { setErr('Pick a pull request first'); return }
+    setStarting(true); setErr(null)
+    try {
+      const d = (await api.post(`${API}/evals`, { pr: n, repo: state.repo })) as { id?: string; error?: string }
+      if (d.error) setErr(d.error)
+      await load()
+    } catch (e) { setErr(e instanceof Error ? e.message : String(e)) } finally { setStarting(false) }
+  }
+  return (
+    <>
+      <div style={{ marginBottom: 14 }}><Card>
+        <CardTitle>Evaluate a delivery PR end to end</CardTitle>
+        <div style={{ fontSize: 12.5, color: 'var(--muted)', margin: '4px 0 10px' }}>
+          A script joins every agent run with the GitHub record and checks the facts. Then a read-only Opus evaluator scores each agent and suggests one fix per problem. Nothing is changed for you.
+        </div>
+        <div className="sf-row" style={{ gap: 8, flexWrap: 'wrap' }}>
+          <select aria-label="Pull request" value={pr} onChange={e => setPr(e.target.value)} style={{ background: 'var(--bg-elevated)', color: 'var(--text)', border: '1px solid var(--border)', borderRadius: 6, padding: '5px 8px', font: 'inherit', minWidth: 280 }}>
+            <option value="">Pick a PR…</option>
+            {prs.map(p => <option key={p.number} value={p.number}>#{p.number} {p.title.slice(0, 60)}</option>)}
+          </select>
+          <input aria-label="PR number" placeholder="or PR #" value={pr} onChange={e => setPr(e.target.value.replace(/\D/g, ''))} style={{ width: 90, background: 'var(--card)', color: 'var(--text)', border: '1px solid var(--border)', borderRadius: 6, padding: '5px 8px', font: 'inherit' }} />
+          <button className="sf-btn" disabled={starting || running} onClick={() => void start()} style={{ borderColor: 'var(--accent)', color: 'var(--accent)' }}>
+            <Zap size={13} /> {running ? 'Eval running…' : starting ? 'Starting…' : 'Run eval'}
+          </button>
+        </div>
+        {problem && <div className="sf-warnbox" style={{ marginTop: 10, marginBottom: 0 }}><AlertTriangle size={13} style={{ verticalAlign: -2 }} /> Script checks will run, but the evaluator cannot start: {problem}.</div>}
+        {err && <div className="sf-warnbox" style={{ marginTop: 10, marginBottom: 0 }}>{err}</div>}
+      </Card></div>
+      {rows.length === 0 ? <div className="sf-empty">No evals yet.</div> : (
+        <table className="sf-table">
+          <thead><tr><th>PR</th><th>Started</th><th>State</th><th>Score</th><th>Runs</th><th>Pipeline credits</th><th>Waits</th><th>Checks</th><th>Eval credits</th></tr></thead>
+          <tbody>
+            {rows.map(r => (
+              <tr key={r.id} onClick={() => setOpen(r.id)} style={{ cursor: 'pointer' }}>
+                <td className="sf-mono">#{r.pr}</td>
+                <td>{fmtTime(r.started_at)}</td>
+                <td><Pill tone={r.state === 'done' ? 'var(--ok)' : evalBusy(r.state) ? 'var(--accent)' : r.state === 'collected' ? 'var(--warn)' : 'var(--danger)'}>{evalBusy(r.state) && <span className="sf-dot sf-pulse" style={{ background: 'var(--accent)', width: 7, height: 7 }} />}{r.state}</Pill></td>
+                <td>{r.score != null ? <b style={{ color: scoreTone(r.score) }}>{r.score}</b> : '–'} {r.verdict && <span style={{ color: 'var(--muted)', fontSize: 11 }}>{r.verdict}</span>}</td>
+                <td>{r.numbers?.runs ?? '–'}</td>
+                <td>{r.numbers ? r.numbers.credits.toFixed(1) : '–'}</td>
+                <td>{r.numbers ? fmtDur(r.numbers.wait_s * 1000) : '–'}</td>
+                <td>{r.numbers ? <><span style={{ color: 'var(--danger)' }}>{r.numbers.fails} fail</span> · <span style={{ color: 'var(--warn)' }}>{r.numbers.warns} warn</span></> : '–'}</td>
+                <td>{r.credits != null ? Number(r.credits).toFixed(1) : '–'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {open && <EvalDrawer id={open} api={api} onClose={() => setOpen(null)} />}
+    </>
+  )
+}
+
+function EvalDrawer({ id, api, onClose }: { id: string; api: ReturnType<typeof useAppApi>; onClose: () => void }) {
+  const [ev, setEv] = useState<EvalFull | null>(null)
+  useEffect(() => {
+    let stop = false
+    const tick = async () => {
+      try {
+        const d = (await api.get(`${API}/evals/${encodeURIComponent(id)}`)) as EvalFull
+        if (!stop) setEv(d)
+        if (!stop && evalBusy(d.state)) window.setTimeout(() => void tick(), 4000)
+      } catch { /* keep last */ }
+    }
+    void tick()
+    return () => { stop = true }
+  }, [api, id])
+  const rep = ev?.report
+  const n = ev?.numbers
+  return (
+    <Drawer wide title={<>Eval · PR #{ev?.pr ?? ''} {rep?.overall.score != null && <span style={{ color: scoreTone(rep.overall.score), marginLeft: 8 }}>{rep.overall.score}/100 {rep.overall.verdict}</span>}</>} sub={ev ? `${ev.repo} · ${ev.state}${ev.error ? ` · ${ev.error}` : ''}` : 'Loading…'} onClose={onClose}>
+      {!ev ? <div className="sf-empty">Loading…</div> : (
+        <>
+          {n && (
+            <div className="sf-tr-sum">
+              <span><b>{n.runs}</b>runs</span><span><b>{n.credits.toFixed(1)}</b>credits</span>
+              <span><b>{fmtDur(n.agent_ms)}</b>agent time</span><span><b>{n.wall_s != null ? fmtDur(n.wall_s * 1000) : '–'}</b>wall clock</span>
+              <span><b>{fmtDur(n.wait_s * 1000)}</b>waiting</span><span><b>{n.rounds}</b>review rounds</span><span><b>{n.refusals}</b>refused commands</span>
+            </div>
+          )}
+          {evalBusy(ev.state) && <div className="sf-text" style={{ marginBottom: 12 }}><Activity size={13} className="sf-pulse" style={{ color: 'var(--accent)', verticalAlign: -2 }} /> {ev.state === 'collecting' ? 'Collecting runs and GitHub record…' : 'The evaluator is reading the trace…'}</div>}
+          {rep && (
+            <>
+              <div className="sf-label">Summary</div>
+              <div className="sf-text" style={{ marginBottom: 12 }}>{rep.summary}</div>
+              <div className="sf-label">Findings and fixes</div>
+              {rep.findings.length === 0 && <div className="sf-empty">No findings.</div>}
+              {rep.findings.map(f => (
+                <div key={f.id} className="sf-tr-detail" style={{ borderLeft: `4px solid ${LEVEL_TONE[f.severity] || 'var(--border)'}` }}>
+                  <div className="sf-row" style={{ marginBottom: 6, flexWrap: 'wrap' }}>
+                    <b className="sf-mono">{f.id}</b><Pill tone={LEVEL_TONE[f.severity] || 'var(--muted)'}>{f.severity}</Pill><span className="sf-chip">{f.agent}</span>
+                    <span style={{ color: 'var(--text-strong)', fontWeight: 500 }}>{f.what}</span>
+                  </div>
+                  <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 6 }}>Evidence: {f.evidence}</div>
+                  <div className="sf-row" style={{ fontSize: 12 }}><span className="sf-chip">fix: {f.fix.type}</span>{f.fix.target && <span className="sf-mono">{f.fix.target}</span>}</div>
+                  <div className="sf-pre">{f.fix.change}</div>
+                </div>
+              ))}
+              {rep.human_steps.length > 0 && (
+                <>
+                  <div className="sf-label" style={{ marginTop: 14 }}>For you to do</div>
+                  <ol style={{ margin: '6px 0 12px 18px', fontSize: 12.5 }}>{rep.human_steps.map((s, i) => <li key={i}>{s}</li>)}</ol>
+                </>
+              )}
+              <div className="sf-label" style={{ marginTop: 14 }}>Scores</div>
+              <table className="sf-table" style={{ marginBottom: 14 }}>
+                <thead><tr><th>Agent</th><th>Check</th><th>Result</th><th>Evidence</th></tr></thead>
+                <tbody>{rep.scores.map((s, i) => (
+                  <tr key={i}><td>{s.agent}</td><td>{s.check}</td><td><Pill tone={LEVEL_TONE[s.result] || 'var(--muted)'}>{s.result}</Pill></td><td style={{ fontSize: 12, color: 'var(--muted)' }}>{s.evidence}</td></tr>
+                ))}</tbody>
+              </table>
+            </>
+          )}
+          {ev.hops && ev.hops.length > 0 && (
+            <>
+              <div className="sf-label">Runs</div>
+              <table className="sf-table" style={{ marginBottom: 14 }}>
+                <thead><tr><th>#</th><th>Agent</th><th>Mode</th><th>Outcome</th><th>Duration</th><th>Credits</th><th>Tool calls</th></tr></thead>
+                <tbody>{ev.hops.map(h => (
+                  <tr key={h.n}><td>{h.n}</td><td>{shortAgent(h.agent || '')}</td><td className="sf-mono">{h.kind}</td><td><Outcome o={h.outcome || '?'} /></td><td>{fmtDur(h.duration_ms)}</td><td>{h.credits?.toFixed(1)}</td><td>{h.tool_calls}</td></tr>
+                ))}</tbody>
+              </table>
+            </>
+          )}
+          {ev.checks && (
+            <>
+              <div className="sf-label">Script checks</div>
+              {ev.checks.length === 0 && <div className="sf-empty">None.</div>}
+              {ev.checks.map((c, i) => (
+                <div key={i} className="sf-step">
+                  <Pill tone={LEVEL_TONE[c.level] || 'var(--muted)'}>{c.level}</Pill>
+                  <div style={{ minWidth: 0 }}>
+                    <div><b>{c.check}</b>{c.count && c.count > 1 ? ` ×${c.count}` : ''} <span style={{ color: 'var(--muted)' }}>· {shortAgent(c.agent)}{c.run ? ` · run ${c.run}` : ''}</span></div>
+                    <div className="sf-mono">{c.evidence}</div>
+                  </div>
+                </div>
+              ))}
+            </>
+          )}
+        </>
+      )}
+    </Drawer>
+  )
+}
+
+// ---------------------------------------------------------------------------
 
 export default function SoftwareFactory() {
   const { state, error, loading, reload, api, showAll, setShowAll } = useFactory()
@@ -959,7 +1143,7 @@ export default function SoftwareFactory() {
               <StatCard label="Lessons" value={state.stats.learner?.lessons != null ? String(state.stats.learner.lessons) : '–'} />
             </div>
             <div className="sf-row" style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
-              <Tabs value={tab} onChange={setTab} items={[['board', 'Board'], ['runs', 'Agent runs'], ['agents', 'Agents'], ['costs', 'Costs'], ['infra', 'Infrastructure']]} />
+              <Tabs value={tab} onChange={setTab} items={[['board', 'Board'], ['runs', 'Agent runs'], ['agents', 'Agents'], ['costs', 'Costs'], ['evals', 'Evals'], ['infra', 'Infrastructure']]} />
               <div className="sf-row" style={{ marginBottom: 16 }}>
                 <span className="sf-row" style={{ fontSize: 12, color: 'var(--muted)' }}>
                   {state.stats.live_runs > 0 ? <><Activity size={13} className="sf-pulse" style={{ color: 'var(--accent)' }} /> live</> : <><CircleDot size={13} /> polling</>}
@@ -971,6 +1155,7 @@ export default function SoftwareFactory() {
             {tab === 'runs' && <RunsTable runs={state.runs} onWatch={setWatch} />}
             {tab === 'agents' && <Agents state={state} />}
             {tab === 'costs' && <CostsView costs={state.costs} onOpen={openFromCosts} />}
+            {tab === 'evals' && <EvalsView state={state} api={api} />}
             {tab === 'infra' && <InfraView infra={state.infra} />}
           </>
         )}

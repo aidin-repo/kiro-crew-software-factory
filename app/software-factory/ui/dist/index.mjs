@@ -1,26 +1,26 @@
-import { jsxs as r, jsx as e, Fragment as F } from "react/jsx-runtime";
-import { useAppApi as ie } from "@kirocrew/app-sdk";
-import { PageHeader as de, StatCard as w, CardTitle as z, Card as C } from "@kirocrew/app-sdk/ui";
-import { AlertTriangle as Y, Activity as oe, CircleDot as ce, RefreshCw as pe, Clock as Z, GitPullRequest as ee, Zap as V, Eye as te, ExternalLink as G, CheckCircle2 as he, Bot as re, Server as me, X as ue } from "lucide-react";
-import { useState as k, useEffect as H, useRef as fe, useCallback as ge, useMemo as q } from "react";
-const P = "/apps/software-factory/api", T = (t) => {
+import { jsxs as r, jsx as e, Fragment as $ } from "react/jsx-runtime";
+import { useAppApi as pe } from "@kirocrew/app-sdk";
+import { PageHeader as me, StatCard as N, CardTitle as R, Card as T } from "@kirocrew/app-sdk/ui";
+import { AlertTriangle as Q, Activity as re, CircleDot as ue, RefreshCw as fe, Clock as ae, GitPullRequest as ne, Zap as U, Eye as se, ExternalLink as K, CheckCircle2 as ge, Bot as le, Server as ve, X as be } from "lucide-react";
+import { useState as y, useEffect as D, useRef as xe, useCallback as ie, useMemo as X } from "react";
+const W = "/apps/software-factory/api", S = (t) => {
   if (t == null) return "–";
-  const a = Math.round(t / 1e3);
-  if (a < 60) return `${a}s`;
-  const n = Math.floor(a / 60);
-  return n < 60 ? `${n}m ${a % 60}s` : `${Math.floor(n / 60)}h ${n % 60}m`;
-}, I = (t) => {
+  const s = Math.round(t / 1e3);
+  if (s < 60) return `${s}s`;
+  const i = Math.floor(s / 60);
+  return i < 60 ? `${i}m ${s % 60}s` : `${Math.floor(i / 60)}h ${i % 60}m`;
+}, L = (t) => {
   if (!t) return "–";
-  const a = Math.max(0, Date.now() / 1e3 - t);
-  return a < 60 ? `${Math.round(a)}s ago` : a < 3600 ? `${Math.round(a / 60)}m ago` : a < 86400 ? `${Math.round(a / 3600)}h ago` : `${Math.round(a / 86400)}d ago`;
-}, U = (t) => t ? new Date(t * 1e3).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "–", R = (t) => t.replace("delivery-", "").replace("github-", ""), ve = {
+  const s = Math.max(0, Date.now() / 1e3 - t);
+  return s < 60 ? `${Math.round(s)}s ago` : s < 3600 ? `${Math.round(s / 60)}m ago` : s < 86400 ? `${Math.round(s / 3600)}h ago` : `${Math.round(s / 86400)}d ago`;
+}, V = (t) => t ? new Date(t * 1e3).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "–", A = (t) => t.replace("delivery-", "").replace("github-", ""), ye = {
   "delivery-planner": "var(--info)",
   "delivery-implementer": "var(--accent)",
   "delivery-reviewer": "var(--warn)",
   "delivery-scribe": "var(--ok)",
   "github-worker": "var(--muted-strong)",
   "pr-gate": "var(--text)"
-}, S = (t) => ve[t] ?? "var(--muted)", J = {
+}, E = (t) => ye[t] ?? "var(--muted)", Y = {
   planning: "var(--info)",
   "needs-owner": "var(--warn)",
   implementing: "var(--accent)",
@@ -31,7 +31,7 @@ const P = "/apps/software-factory/api", T = (t) => {
   ready: "var(--ok)",
   parked: "var(--danger)",
   shipped: "var(--ok)"
-}, ae = (t) => t === "completed" ? "var(--ok)" : t === "running" ? "var(--accent)" : "var(--danger)", be = `
+}, de = (t) => t === "completed" ? "var(--ok)" : t === "running" ? "var(--accent)" : "var(--danger)", we = `
 .sf-root{display:flex;flex-direction:column;min-height:0;flex:1;color:var(--text)}
 .sf-body{padding:0 24px 32px;overflow-y:auto;flex:1;min-height:0}
 .sf-row{display:flex;align-items:center;gap:8px}
@@ -125,89 +125,89 @@ const P = "/apps/software-factory/api", T = (t) => {
 .sf-pre{background:var(--bg-elevated);border-radius:8px;padding:8px 10px;white-space:pre-wrap;word-break:break-word;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px;color:var(--text);max-height:260px;overflow:auto;margin:4px 0 10px}
 .sf-label{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin-top:6px}
 `;
-function xe() {
-  const t = ie(), [a, n] = k(null), [h, c] = k(null), [s, g] = k(!0), [i, p] = k(!1), f = fe(null), u = ge(async (m = !1) => {
+function ke() {
+  const t = pe(), [s, i] = y(null), [o, h] = y(null), [l, m] = y(!0), [n, c] = y(!1), u = xe(null), g = ie(async (f = !1) => {
     try {
-      const l = [m ? "refresh=1" : "", i ? "limit=0" : ""].filter(Boolean).join("&"), x = await t.get(`${P}/state${l ? `?${l}` : ""}`);
-      n(x), c(null);
-    } catch (l) {
-      c(l instanceof Error ? l.message : String(l));
+      const d = [f ? "refresh=1" : "", n ? "limit=0" : ""].filter(Boolean).join("&"), w = await t.get(`${W}/state${d ? `?${d}` : ""}`);
+      i(w), h(null);
+    } catch (d) {
+      h(d instanceof Error ? d.message : String(d));
     } finally {
-      g(!1);
+      m(!1);
     }
-  }, [t, i]);
-  return H(() => {
-    u();
-    const m = () => {
-      const l = ((a == null ? void 0 : a.stats.live_runs) ?? 0) > 0;
-      f.current = window.setTimeout(async () => {
-        await u(), m();
-      }, l ? 5e3 : 15e3);
+  }, [t, n]);
+  return D(() => {
+    g();
+    const f = () => {
+      const d = ((s == null ? void 0 : s.stats.live_runs) ?? 0) > 0;
+      u.current = window.setTimeout(async () => {
+        await g(), f();
+      }, d ? 5e3 : 15e3);
     };
-    return m(), () => {
-      f.current && window.clearTimeout(f.current);
+    return f(), () => {
+      u.current && window.clearTimeout(u.current);
     };
-  }, [u]), { state: a, error: h, loading: s, reload: () => u(!0), api: t, showAll: i, setShowAll: p };
+  }, [g]), { state: s, error: o, loading: l, reload: () => g(!0), api: t, showAll: n, setShowAll: c };
 }
-function A({ tone: t, children: a }) {
-  return /* @__PURE__ */ e("span", { className: "sf-pill", style: { background: `color-mix(in srgb, ${t} 16%, transparent)`, color: t }, children: a });
+function C({ tone: t, children: s }) {
+  return /* @__PURE__ */ e("span", { className: "sf-pill", style: { background: `color-mix(in srgb, ${t} 16%, transparent)`, color: t }, children: s });
 }
-function K({ o: t, live: a }) {
-  const n = ae(t);
-  return /* @__PURE__ */ r(A, { tone: n, children: [
-    /* @__PURE__ */ e("span", { className: `sf-dot ${a ? "sf-pulse" : ""}`, style: { background: n, width: 7, height: 7 } }),
+function J({ o: t, live: s }) {
+  const i = de(t);
+  return /* @__PURE__ */ r(C, { tone: i, children: [
+    /* @__PURE__ */ e("span", { className: `sf-dot ${s ? "sf-pulse" : ""}`, style: { background: i, width: 7, height: 7 } }),
     t
   ] });
 }
-function ye({ value: t, onChange: a, items: n }) {
-  return /* @__PURE__ */ e("div", { className: "sf-tabs", role: "tablist", children: n.map(([h, c]) => /* @__PURE__ */ e("button", { role: "tab", "aria-selected": t === h, "data-on": t === h, className: "sf-tab", onClick: () => a(h), children: c }, h)) });
+function Ne({ value: t, onChange: s, items: i }) {
+  return /* @__PURE__ */ e("div", { className: "sf-tabs", role: "tablist", children: i.map(([o, h]) => /* @__PURE__ */ e("button", { role: "tab", "aria-selected": t === o, "data-on": t === o, className: "sf-tab", onClick: () => s(o), children: h }, o)) });
 }
-function ne({ title: t, sub: a, onClose: n, children: h, wide: c, actions: s }) {
-  return H(() => {
-    const g = (i) => {
-      i.key === "Escape" && n();
+function Z({ title: t, sub: s, onClose: i, children: o, wide: h, actions: l }) {
+  return D(() => {
+    const m = (n) => {
+      n.key === "Escape" && i();
     };
-    return window.addEventListener("keydown", g), () => window.removeEventListener("keydown", g);
-  }, [n]), /* @__PURE__ */ r(F, { children: [
-    /* @__PURE__ */ e("div", { className: "sf-scrim", onClick: n }),
-    /* @__PURE__ */ r("aside", { className: "sf-drawer", "data-wide": !!c, role: "dialog", "aria-modal": "true", children: [
+    return window.addEventListener("keydown", m), () => window.removeEventListener("keydown", m);
+  }, [i]), /* @__PURE__ */ r($, { children: [
+    /* @__PURE__ */ e("div", { className: "sf-scrim", onClick: i }),
+    /* @__PURE__ */ r("aside", { className: "sf-drawer", "data-wide": !!h, role: "dialog", "aria-modal": "true", children: [
       /* @__PURE__ */ r("div", { className: "sf-dhead", children: [
         /* @__PURE__ */ r("div", { style: { minWidth: 0, flex: 1 }, children: [
           /* @__PURE__ */ e("div", { style: { fontWeight: 600, fontSize: 15, color: "var(--text-strong)" }, children: t }),
-          a && /* @__PURE__ */ e("div", { style: { fontSize: 12, color: "var(--muted)", marginTop: 3 }, children: a })
+          s && /* @__PURE__ */ e("div", { style: { fontSize: 12, color: "var(--muted)", marginTop: 3 }, children: s })
         ] }),
-        s,
-        /* @__PURE__ */ e("button", { className: "sf-x", onClick: n, "aria-label": "Close", style: { marginLeft: 4 }, children: /* @__PURE__ */ e(ue, { size: 16 }) })
+        l,
+        /* @__PURE__ */ e("button", { className: "sf-x", onClick: i, "aria-label": "Close", style: { marginLeft: 4 }, children: /* @__PURE__ */ e(be, { size: 16 }) })
       ] }),
-      /* @__PURE__ */ e("div", { className: "sf-dbody", children: h })
+      /* @__PURE__ */ e("div", { className: "sf-dbody", children: o })
     ] })
   ] });
 }
-function we({ it: t, onOpen: a }) {
-  var h;
-  const n = !!t.live_agent;
-  return /* @__PURE__ */ r("div", { className: "sf-card", "data-live": n, onClick: a, role: "button", tabIndex: 0, onKeyDown: (c) => c.key === "Enter" && a(), children: [
+function _e({ it: t, onOpen: s }) {
+  var o;
+  const i = !!t.live_agent;
+  return /* @__PURE__ */ r("div", { className: "sf-card", "data-live": i, onClick: s, role: "button", tabIndex: 0, onKeyDown: (h) => h.key === "Enter" && s(), children: [
     /* @__PURE__ */ r("div", { className: "sf-row", style: { justifyContent: "space-between", marginBottom: 4 }, children: [
       /* @__PURE__ */ r("span", { className: "sf-mono", style: { color: "var(--muted)" }, children: [
         "#",
         t.issue
       ] }),
-      n && /* @__PURE__ */ r(A, { tone: "var(--accent)", children: [
+      i && /* @__PURE__ */ r(C, { tone: "var(--accent)", children: [
         /* @__PURE__ */ e("span", { className: "sf-dot sf-pulse", style: { background: "var(--accent)", width: 7, height: 7 } }),
-        R(t.live_agent)
+        A(t.live_agent)
       ] }),
-      !n && t.stuck && /* @__PURE__ */ e(A, { tone: "var(--danger)", children: "stuck" }),
-      !n && ((h = t.pr) == null ? void 0 : h.checks) && /* @__PURE__ */ e("span", { className: "sf-dot", title: `CI ${t.pr.checks}`, style: { background: t.pr.checks === "passing" ? "var(--ok)" : t.pr.checks === "failing" ? "var(--danger)" : "var(--warn)" } })
+      !i && t.stuck && /* @__PURE__ */ e(C, { tone: "var(--danger)", children: "stuck" }),
+      !i && ((o = t.pr) == null ? void 0 : o.checks) && /* @__PURE__ */ e("span", { className: "sf-dot", title: `CI ${t.pr.checks}`, style: { background: t.pr.checks === "passing" ? "var(--ok)" : t.pr.checks === "failing" ? "var(--danger)" : "var(--warn)" } })
     ] }),
     /* @__PURE__ */ e("div", { className: "sf-cardtitle", children: t.title }),
     /* @__PURE__ */ r("div", { className: "sf-meta", children: [
       /* @__PURE__ */ r("span", { title: "Last activity", children: [
-        /* @__PURE__ */ e(Z, { size: 11, style: { verticalAlign: -1 } }),
+        /* @__PURE__ */ e(ae, { size: 11, style: { verticalAlign: -1 } }),
         " ",
-        I(t.last_activity ?? t.stage_since)
+        L(t.last_activity ?? t.stage_since)
       ] }),
       t.pr && /* @__PURE__ */ r("span", { children: [
-        /* @__PURE__ */ e(ee, { size: 11, style: { verticalAlign: -1 } }),
+        /* @__PURE__ */ e(ne, { size: 11, style: { verticalAlign: -1 } }),
         " PR ",
         t.pr.number
       ] }),
@@ -216,38 +216,38 @@ function we({ it: t, onOpen: a }) {
         " rounds"
       ] }),
       t.credits > 0 && /* @__PURE__ */ r("span", { children: [
-        /* @__PURE__ */ e(V, { size: 11, style: { verticalAlign: -1 } }),
+        /* @__PURE__ */ e(U, { size: 11, style: { verticalAlign: -1 } }),
         " ",
         t.credits.toFixed(1)
       ] })
     ] }),
-    t.hops.length > 0 && /* @__PURE__ */ e("div", { className: "sf-hops", title: t.hops.map((c) => `${R(c.agent)} ${c.outcome} ${T(c.duration_ms)}`).join(`
-`), children: t.hops.map((c) => /* @__PURE__ */ e("span", { className: `sf-hop ${c.live ? "sf-pulse" : ""}`, style: { background: S(c.agent), opacity: c.outcome === "completed" || c.live ? 0.9 : 0.35 } }, c.id)) })
+    t.hops.length > 0 && /* @__PURE__ */ e("div", { className: "sf-hops", title: t.hops.map((h) => `${A(h.agent)} ${h.outcome} ${S(h.duration_ms)}`).join(`
+`), children: t.hops.map((h) => /* @__PURE__ */ e("span", { className: `sf-hop ${h.live ? "sf-pulse" : ""}`, style: { background: E(h.agent), opacity: h.outcome === "completed" || h.live ? 0.9 : 0.35 } }, h.id)) })
   ] });
 }
-function ke({ state: t, onOpen: a, showAll: n, onToggleAll: h }) {
-  const c = /* @__PURE__ */ new Set(["planning", "needs-owner", "implementing", "review", "ready"]), s = t.stages.filter((i) => c.has(i.id) || t.board.some((p) => p.stage === i.id)), g = t.board_total - t.board.length;
-  return /* @__PURE__ */ r(F, { children: [
+function $e({ state: t, onOpen: s, showAll: i, onToggleAll: o }) {
+  const h = /* @__PURE__ */ new Set(["planning", "needs-owner", "implementing", "review", "ready"]), l = t.stages.filter((n) => h.has(n.id) || t.board.some((c) => c.stage === n.id)), m = t.board_total - t.board.length;
+  return /* @__PURE__ */ r($, { children: [
     /* @__PURE__ */ r("div", { className: "sf-row", style: { justifyContent: "space-between", marginBottom: 10, fontSize: 12, color: "var(--muted)", flexWrap: "wrap", gap: 10 }, children: [
       /* @__PURE__ */ r("span", { children: [
-        n ? `All ${t.board_total} items` : `${t.board.length} most recently active${g > 0 ? ` · ${g} older hidden` : ""}`,
+        i ? `All ${t.board_total} items` : `${t.board.length} most recently active${m > 0 ? ` · ${m} older hidden` : ""}`,
         ", newest first in each column"
       ] }),
       /* @__PURE__ */ r("div", { className: "sf-views", role: "tablist", "aria-label": "Board scope", children: [
-        /* @__PURE__ */ r("button", { role: "tab", "aria-selected": !n, "data-on": !n, onClick: () => h(!1), children: [
+        /* @__PURE__ */ r("button", { role: "tab", "aria-selected": !i, "data-on": !i, onClick: () => o(!1), children: [
           "Recent ",
           t.board_limit || 20
         ] }),
-        /* @__PURE__ */ e("button", { role: "tab", "aria-selected": n, "data-on": n, onClick: () => h(!0), children: "All" })
+        /* @__PURE__ */ e("button", { role: "tab", "aria-selected": i, "data-on": i, onClick: () => o(!0), children: "All" })
       ] })
     ] }),
     /* @__PURE__ */ r("div", { className: "sf-legend", "aria-label": "Legend", children: [
       /* @__PURE__ */ e("span", { className: "sf-legend-h", children: "Bars: one per agent hop, oldest left" }),
-      ["delivery-planner", "delivery-implementer", "delivery-reviewer", "delivery-scribe", "github-worker"].map((i) => /* @__PURE__ */ r("span", { children: [
-        /* @__PURE__ */ e("i", { className: "sf-hop", style: { background: S(i), width: 18, minWidth: 18, display: "inline-block" } }),
+      ["delivery-planner", "delivery-implementer", "delivery-reviewer", "delivery-scribe", "github-worker"].map((n) => /* @__PURE__ */ r("span", { children: [
+        /* @__PURE__ */ e("i", { className: "sf-hop", style: { background: E(n), width: 18, minWidth: 18, display: "inline-block" } }),
         " ",
-        R(i)
-      ] }, i)),
+        A(n)
+      ] }, n)),
       /* @__PURE__ */ r("span", { children: [
         /* @__PURE__ */ e("i", { className: "sf-hop", style: { background: "var(--muted)", opacity: 0.35, width: 18, minWidth: 18, display: "inline-block" } }),
         " failed or stopped"
@@ -270,120 +270,120 @@ function ke({ state: t, onOpen: a, showAll: n, onToggleAll: h }) {
         " CI failing"
       ] }),
       /* @__PURE__ */ r("span", { children: [
-        /* @__PURE__ */ e(Z, { size: 11, style: { verticalAlign: -1 } }),
+        /* @__PURE__ */ e(ae, { size: 11, style: { verticalAlign: -1 } }),
         " last activity"
       ] }),
       /* @__PURE__ */ r("span", { children: [
-        /* @__PURE__ */ e(ee, { size: 11, style: { verticalAlign: -1 } }),
+        /* @__PURE__ */ e(ne, { size: 11, style: { verticalAlign: -1 } }),
         " PR"
       ] }),
       /* @__PURE__ */ r("span", { children: [
-        /* @__PURE__ */ e(V, { size: 11, style: { verticalAlign: -1 } }),
+        /* @__PURE__ */ e(U, { size: 11, style: { verticalAlign: -1 } }),
         " credits"
       ] })
     ] }),
-    /* @__PURE__ */ e("div", { className: "sf-board", children: s.map((i) => {
-      const p = t.board.filter((f) => f.stage === i.id);
+    /* @__PURE__ */ e("div", { className: "sf-board", children: l.map((n) => {
+      const c = t.board.filter((u) => u.stage === n.id);
       return /* @__PURE__ */ r("div", { className: "sf-col", children: [
         /* @__PURE__ */ r("div", { className: "sf-colhead", children: [
           /* @__PURE__ */ r("span", { className: "sf-row", children: [
-            /* @__PURE__ */ e("span", { className: "sf-dot", style: { background: J[i.id] } }),
-            i.label
+            /* @__PURE__ */ e("span", { className: "sf-dot", style: { background: Y[n.id] } }),
+            n.label
           ] }),
-          /* @__PURE__ */ e("span", { className: "sf-count", children: p.length })
+          /* @__PURE__ */ e("span", { className: "sf-count", children: c.length })
         ] }),
-        p.map((f) => /* @__PURE__ */ e(we, { it: f, onOpen: () => a(f) }, f.issue)),
-        p.length === 0 && /* @__PURE__ */ e("div", { className: "sf-empty", style: { padding: 10 }, children: "empty" })
-      ] }, i.id);
+        c.map((u) => /* @__PURE__ */ e(_e, { it: u, onOpen: () => s(u) }, u.issue)),
+        c.length === 0 && /* @__PURE__ */ e("div", { className: "sf-empty", style: { padding: 10 }, children: "empty" })
+      ] }, n.id);
     }) })
   ] });
 }
-function Ne({ it: t, runs: a, onClose: n, onWatch: h }) {
-  var s, g;
-  const c = t.hops.map((i) => ({ hop: i, run: a.find((p) => p.id === i.id) }));
-  return /* @__PURE__ */ r(ne, { onClose: n, title: /* @__PURE__ */ r("span", { children: [
+function Se({ it: t, runs: s, onClose: i, onWatch: o }) {
+  var l, m;
+  const h = t.hops.map((n) => ({ hop: n, run: s.find((c) => c.id === n.id) }));
+  return /* @__PURE__ */ r(Z, { onClose: i, title: /* @__PURE__ */ r("span", { children: [
     "#",
     t.issue,
     " ",
     t.title
   ] }), sub: /* @__PURE__ */ r("span", { className: "sf-row", children: [
-    /* @__PURE__ */ e(A, { tone: J[t.stage], children: t.stage }),
+    /* @__PURE__ */ e(C, { tone: Y[t.stage], children: t.stage }),
     /* @__PURE__ */ r("a", { className: "sf-link", href: t.url, target: "_blank", rel: "noreferrer", children: [
       "issue ",
-      /* @__PURE__ */ e(G, { size: 11 })
+      /* @__PURE__ */ e(K, { size: 11 })
     ] }),
     t.pr && /* @__PURE__ */ r("a", { className: "sf-link", href: t.pr.url, target: "_blank", rel: "noreferrer", children: [
       "PR ",
       t.pr.number,
       " ",
-      /* @__PURE__ */ e(G, { size: 11 })
+      /* @__PURE__ */ e(K, { size: 11 })
     ] }),
     t.docs_pr && /* @__PURE__ */ r("a", { className: "sf-link", href: t.docs_pr.url, target: "_blank", rel: "noreferrer", children: [
       "docs PR ",
       t.docs_pr.number,
       " ",
-      /* @__PURE__ */ e(G, { size: 11 })
+      /* @__PURE__ */ e(K, { size: 11 })
     ] })
   ] }), children: [
     /* @__PURE__ */ r("dl", { className: "sf-kv", style: { marginTop: 0, marginBottom: 16 }, children: [
       /* @__PURE__ */ e("dt", { children: "Opened" }),
-      /* @__PURE__ */ e("dd", { children: U(t.created_at) }),
+      /* @__PURE__ */ e("dd", { children: V(t.created_at) }),
       /* @__PURE__ */ e("dt", { children: "In stage since" }),
-      /* @__PURE__ */ e("dd", { children: I(t.stage_since) }),
+      /* @__PURE__ */ e("dd", { children: L(t.stage_since) }),
       /* @__PURE__ */ e("dt", { children: "Review rounds" }),
       /* @__PURE__ */ e("dd", { children: t.rounds }),
       /* @__PURE__ */ e("dt", { children: "Agent time" }),
-      /* @__PURE__ */ e("dd", { children: t.agent_cycle_s != null ? T(t.agent_cycle_s * 1e3) : "–" }),
+      /* @__PURE__ */ e("dd", { children: t.agent_cycle_s != null ? S(t.agent_cycle_s * 1e3) : "–" }),
       /* @__PURE__ */ e("dt", { children: "Merge wait" }),
-      /* @__PURE__ */ e("dd", { children: t.merge_wait_s != null ? T(t.merge_wait_s * 1e3) : "–" }),
+      /* @__PURE__ */ e("dd", { children: t.merge_wait_s != null ? S(t.merge_wait_s * 1e3) : "–" }),
       /* @__PURE__ */ e("dt", { children: "Ever parked" }),
       /* @__PURE__ */ e("dd", { children: t.parked_ever ? "yes" : "no" }),
       /* @__PURE__ */ e("dt", { children: "Credits" }),
       /* @__PURE__ */ e("dd", { children: t.credits.toFixed(2) }),
       /* @__PURE__ */ e("dt", { children: "CI" }),
-      /* @__PURE__ */ e("dd", { children: ((s = t.pr) == null ? void 0 : s.checks) ?? "–" }),
+      /* @__PURE__ */ e("dd", { children: ((l = t.pr) == null ? void 0 : l.checks) ?? "–" }),
       /* @__PURE__ */ e("dt", { children: "Labels" }),
-      /* @__PURE__ */ e("dd", { style: { display: "flex", flexWrap: "wrap", gap: 4 }, children: [...t.labels, ...((g = t.pr) == null ? void 0 : g.labels) ?? []].filter((i) => i.startsWith("kiro-")).map((i) => /* @__PURE__ */ e("span", { className: "sf-chip", children: i }, i)) })
+      /* @__PURE__ */ e("dd", { style: { display: "flex", flexWrap: "wrap", gap: 4 }, children: [...t.labels, ...((m = t.pr) == null ? void 0 : m.labels) ?? []].filter((n) => n.startsWith("kiro-")).map((n) => /* @__PURE__ */ e("span", { className: "sf-chip", children: n }, n)) })
     ] }),
-    /* @__PURE__ */ e(z, { children: "Hops" }),
-    c.length === 0 && /* @__PURE__ */ e("div", { className: "sf-empty", children: "No agent run is linked to this issue on this gateway (it ran on another machine, or before its transcript was kept)." }),
-    /* @__PURE__ */ e("div", { className: "sf-tl", children: c.map(({ hop: i, run: p }) => {
-      var f, u, m;
+    /* @__PURE__ */ e(R, { children: "Hops" }),
+    h.length === 0 && /* @__PURE__ */ e("div", { className: "sf-empty", children: "No agent run is linked to this issue on this gateway (it ran on another machine, or before its transcript was kept)." }),
+    /* @__PURE__ */ e("div", { className: "sf-tl", children: h.map(({ hop: n, run: c }) => {
+      var u, g, f;
       return /* @__PURE__ */ r("div", { className: "sf-tli", children: [
-        /* @__PURE__ */ e("span", { className: `sf-dot ${i.live ? "sf-pulse" : ""}`, style: { background: S(i.agent) } }),
+        /* @__PURE__ */ e("span", { className: `sf-dot ${n.live ? "sf-pulse" : ""}`, style: { background: E(n.agent) } }),
         /* @__PURE__ */ r("div", { className: "sf-row", style: { justifyContent: "space-between" }, children: [
           /* @__PURE__ */ r("div", { children: [
-            /* @__PURE__ */ e("strong", { style: { color: "var(--text-strong)", fontSize: 13 }, children: R(i.agent) }),
-            /* @__PURE__ */ e("span", { style: { color: "var(--muted)", fontSize: 12, marginLeft: 8 }, children: i.kind })
+            /* @__PURE__ */ e("strong", { style: { color: "var(--text-strong)", fontSize: 13 }, children: A(n.agent) }),
+            /* @__PURE__ */ e("span", { style: { color: "var(--muted)", fontSize: 12, marginLeft: 8 }, children: n.kind })
           ] }),
-          /* @__PURE__ */ e(K, { o: i.outcome, live: i.live })
+          /* @__PURE__ */ e(J, { o: n.outcome, live: n.live })
         ] }),
         /* @__PURE__ */ r("div", { className: "sf-meta", children: [
-          /* @__PURE__ */ e("span", { children: U(i.started_at) }),
-          /* @__PURE__ */ e("span", { children: T(i.duration_ms) }),
-          i.credits != null && /* @__PURE__ */ r("span", { children: [
-            /* @__PURE__ */ e(V, { size: 11, style: { verticalAlign: -1 } }),
+          /* @__PURE__ */ e("span", { children: V(n.started_at) }),
+          /* @__PURE__ */ e("span", { children: S(n.duration_ms) }),
+          n.credits != null && /* @__PURE__ */ r("span", { children: [
+            /* @__PURE__ */ e(U, { size: 11, style: { verticalAlign: -1 } }),
             " ",
-            i.credits.toFixed(2)
+            n.credits.toFixed(2)
           ] }),
-          ((f = p == null ? void 0 : p.session) == null ? void 0 : f.model) && /* @__PURE__ */ e("span", { children: p.session.model }),
-          ((u = p == null ? void 0 : p.session) == null ? void 0 : u.tool_calls) != null && /* @__PURE__ */ r("span", { children: [
-            p.session.tool_calls,
+          ((u = c == null ? void 0 : c.session) == null ? void 0 : u.model) && /* @__PURE__ */ e("span", { children: c.session.model }),
+          ((g = c == null ? void 0 : c.session) == null ? void 0 : g.tool_calls) != null && /* @__PURE__ */ r("span", { children: [
+            c.session.tool_calls,
             " tool calls"
           ] }),
-          (p == null ? void 0 : p.session_key) && /* @__PURE__ */ r("button", { className: "sf-btn", style: { padding: "2px 8px" }, onClick: () => h(p), children: [
-            /* @__PURE__ */ e(te, { size: 12 }),
+          (c == null ? void 0 : c.session_key) && /* @__PURE__ */ r("button", { className: "sf-btn", style: { padding: "2px 8px" }, onClick: () => o(c), children: [
+            /* @__PURE__ */ e(se, { size: 12 }),
             " ",
-            i.live ? "watch live" : "steps"
+            n.live ? "watch live" : "steps"
           ] })
         ] }),
-        ((m = p == null ? void 0 : p.session) == null ? void 0 : m.last_text) && /* @__PURE__ */ e("div", { className: "sf-text", style: { marginTop: 8, maxHeight: 90, overflow: "hidden" }, children: p.session.last_text })
-      ] }, i.id);
+        ((f = c == null ? void 0 : c.session) == null ? void 0 : f.last_text) && /* @__PURE__ */ e("div", { className: "sf-text", style: { marginTop: 8, maxHeight: 90, overflow: "hidden" }, children: c.session.last_text })
+      ] }, n.id);
     }) })
   ] });
 }
-function _e({ runs: t, onWatch: a }) {
-  return /* @__PURE__ */ r(C, { children: [
+function Ce({ runs: t, onWatch: s }) {
+  return /* @__PURE__ */ r(T, { children: [
     /* @__PURE__ */ r("table", { className: "sf-table", children: [
       /* @__PURE__ */ e("thead", { children: /* @__PURE__ */ r("tr", { children: [
         /* @__PURE__ */ e("th", { children: "When" }),
@@ -397,64 +397,64 @@ function _e({ runs: t, onWatch: a }) {
         /* @__PURE__ */ e("th", { children: "Credits" }),
         /* @__PURE__ */ e("th", {})
       ] }) }),
-      /* @__PURE__ */ e("tbody", { children: t.map((n) => {
-        var h, c, s, g, i, p;
+      /* @__PURE__ */ e("tbody", { children: t.map((i) => {
+        var o, h, l, m, n, c;
         return /* @__PURE__ */ r("tr", { children: [
-          /* @__PURE__ */ e("td", { title: U(n.started_at), children: I(n.started_at) }),
+          /* @__PURE__ */ e("td", { title: V(i.started_at), children: L(i.started_at) }),
           /* @__PURE__ */ e("td", { children: /* @__PURE__ */ r("span", { className: "sf-row", children: [
-            /* @__PURE__ */ e("span", { className: "sf-dot", style: { background: S(n.agent) } }),
-            R(n.agent)
+            /* @__PURE__ */ e("span", { className: "sf-dot", style: { background: E(i.agent) } }),
+            A(i.agent)
           ] }) }),
-          /* @__PURE__ */ e("td", { className: "sf-mono", children: n.kind }),
+          /* @__PURE__ */ e("td", { className: "sf-mono", children: i.kind }),
           /* @__PURE__ */ r("td", { children: [
-            (h = n.session) != null && h.issue ? `#${n.session.issue}` : "",
-            (c = n.session) != null && c.pr ? ` PR ${n.session.pr}` : ""
+            (o = i.session) != null && o.issue ? `#${i.session.issue}` : "",
+            (h = i.session) != null && h.pr ? ` PR ${i.session.pr}` : ""
           ] }),
-          /* @__PURE__ */ e("td", { children: /* @__PURE__ */ e(K, { o: n.outcome, live: n.live }) }),
-          /* @__PURE__ */ e("td", { children: T(n.duration_ms) }),
-          /* @__PURE__ */ e("td", { className: "sf-mono", children: ((s = n.session) == null ? void 0 : s.model) ?? "–" }),
-          /* @__PURE__ */ e("td", { children: ((g = n.session) == null ? void 0 : g.tool_calls) ?? "–" }),
-          /* @__PURE__ */ e("td", { children: (i = n.session) != null && i.credits ? n.session.credits.toFixed(2) : "–" }),
-          /* @__PURE__ */ e("td", { children: n.session_key && ((p = n.session) == null ? void 0 : p.found) && /* @__PURE__ */ r("button", { className: "sf-btn", onClick: () => a(n), children: [
-            /* @__PURE__ */ e(te, { size: 12 }),
+          /* @__PURE__ */ e("td", { children: /* @__PURE__ */ e(J, { o: i.outcome, live: i.live }) }),
+          /* @__PURE__ */ e("td", { children: S(i.duration_ms) }),
+          /* @__PURE__ */ e("td", { className: "sf-mono", children: ((l = i.session) == null ? void 0 : l.model) ?? "–" }),
+          /* @__PURE__ */ e("td", { children: ((m = i.session) == null ? void 0 : m.tool_calls) ?? "–" }),
+          /* @__PURE__ */ e("td", { children: (n = i.session) != null && n.credits ? i.session.credits.toFixed(2) : "–" }),
+          /* @__PURE__ */ e("td", { children: i.session_key && ((c = i.session) == null ? void 0 : c.found) && /* @__PURE__ */ r("button", { className: "sf-btn", onClick: () => s(i), children: [
+            /* @__PURE__ */ e(se, { size: 12 }),
             " ",
-            n.live ? "watch" : "steps"
+            i.live ? "watch" : "steps"
           ] }) })
-        ] }, n.id);
+        ] }, i.id);
       }) })
     ] }),
     t.length === 0 && /* @__PURE__ */ e("div", { className: "sf-empty", children: "No webhook runs recorded for this repository on this gateway." })
   ] });
 }
-const j = (t) => t < 1e3 ? `${Math.round(t)}ms` : t < 6e4 ? `${(t / 1e3).toFixed(t < 1e4 ? 2 : 1)}s` : `${Math.floor(t / 6e4)}m ${Math.round(t % 6e4 / 1e3)}s`, X = (t) => {
+const F = (t) => t < 1e3 ? `${Math.round(t)}ms` : t < 6e4 ? `${(t / 1e3).toFixed(t < 1e4 ? 2 : 1)}s` : `${Math.floor(t / 6e4)}m ${Math.round(t % 6e4 / 1e3)}s`, ee = (t) => {
   if (t.status === "error" || t.status === "denied") return "var(--danger)";
   if (t.kind === "run") return "var(--text)";
   if (t.kind === "turn") return "var(--muted-strong)";
   if (t.kind === "model") return "var(--info)";
-  const a = t.meta.kind || "";
-  return a === "read" || a === "read_files" || a === "search" ? "var(--muted)" : a === "edit" || a === "write" ? "var(--warn)" : "var(--accent)";
-}, O = (t) => t.kind === "tool" ? t.meta.title && t.meta.title !== t.name ? t.meta.title : t.name : t.kind === "model" ? `model · ${t.output ? "said" : "thought"}` : t.name;
-function $e({ spans: t, live: a }) {
-  const [n, h] = k(/* @__PURE__ */ new Set()), [c, s] = k(null), [g, i] = k(""), p = t[0], f = p.start, u = Math.max(1e-3, p.end - p.start), m = q(() => {
-    const d = /* @__PURE__ */ new Map();
-    for (const y of t) {
-      const N = d.get(y.parent) ?? [];
-      N.push(y), d.set(y.parent, N);
+  const s = t.meta.kind || "";
+  return s === "read" || s === "read_files" || s === "search" ? "var(--muted)" : s === "edit" || s === "write" ? "var(--warn)" : "var(--accent)";
+}, G = (t) => t.kind === "tool" ? t.meta.title && t.meta.title !== t.name ? t.meta.title : t.name : t.kind === "model" ? `model · ${t.output ? "said" : "thought"}` : t.name;
+function ze({ spans: t, live: s }) {
+  const [i, o] = y(/* @__PURE__ */ new Set()), [h, l] = y(null), [m, n] = y(""), c = t[0], u = c.start, g = Math.max(1e-3, c.end - c.start), f = X(() => {
+    const a = /* @__PURE__ */ new Map();
+    for (const b of t) {
+      const k = a.get(b.parent) ?? [];
+      k.push(b), a.set(b.parent, k);
     }
-    return d;
-  }, [t]), l = q(() => {
-    const d = [], y = g.trim().toLowerCase(), N = (b) => !y || `${O(b)} ${b.input} ${b.name}`.toLowerCase().includes(y), L = (b, B) => {
-      var W;
-      for (const D of m.get(b) ?? []) {
-        const le = ((W = m.get(D.id)) == null ? void 0 : W.length) ?? 0;
-        (N(D) || D.kind !== "tool" && D.kind !== "model") && d.push({ sp: D, depth: B, kids: le }), n.has(D.id) || L(D.id, B + 1);
+    return a;
+  }, [t]), d = X(() => {
+    const a = [], b = m.trim().toLowerCase(), k = (x) => !b || `${G(x)} ${x.input} ${x.name}`.toLowerCase().includes(b), B = (x, P) => {
+      var H;
+      for (const j of f.get(x) ?? []) {
+        const he = ((H = f.get(j.id)) == null ? void 0 : H.length) ?? 0;
+        (k(j) || j.kind !== "tool" && j.kind !== "model") && a.push({ sp: j, depth: P, kids: he }), i.has(j.id) || B(j.id, P + 1);
       }
     };
-    return L(null, 0), d;
-  }, [m, n, g]), x = (d) => h((y) => {
-    const N = new Set(y);
-    return N.has(d) ? N.delete(d) : N.add(d), N;
-  }), v = t.filter((d) => d.kind === "tool").reduce((d, y) => d + (y.end - y.start) * 1e3, 0), $ = t.filter((d) => d.kind === "model").reduce((d, y) => d + (y.end - y.start) * 1e3, 0), M = t.filter((d) => d.status === "error" || d.status === "denied").length, o = t.find((d) => d.id === c) ?? null;
+    return B(null, 0), a;
+  }, [f, i, m]), w = (a) => o((b) => {
+    const k = new Set(b);
+    return k.has(a) ? k.delete(a) : k.add(a), k;
+  }), v = t.filter((a) => a.kind === "tool").reduce((a, b) => a + (b.end - b.start) * 1e3, 0), _ = t.filter((a) => a.kind === "model").reduce((a, b) => a + (b.end - b.start) * 1e3, 0), z = t.filter((a) => a.status === "error" || a.status === "denied").length, p = t.find((a) => a.id === h) ?? null;
   return /* @__PURE__ */ r("div", { children: [
     /* @__PURE__ */ r("div", { className: "sf-tr-sum", children: [
       /* @__PURE__ */ r("span", { children: [
@@ -462,76 +462,76 @@ function $e({ spans: t, live: a }) {
         "spans"
       ] }),
       /* @__PURE__ */ r("span", { children: [
-        /* @__PURE__ */ e("b", { children: j(u * 1e3) }),
+        /* @__PURE__ */ e("b", { children: F(g * 1e3) }),
         "duration"
       ] }),
       /* @__PURE__ */ r("span", { children: [
-        /* @__PURE__ */ e("b", { children: p.meta.tools ?? 0 }),
+        /* @__PURE__ */ e("b", { children: c.meta.tools ?? 0 }),
         "tool calls · ",
-        j(v),
+        F(v),
         " (",
-        Math.round(100 * v / (u * 1e3)),
+        Math.round(100 * v / (g * 1e3)),
         "%)"
       ] }),
       /* @__PURE__ */ r("span", { children: [
-        /* @__PURE__ */ e("b", { children: p.meta.model_spans ?? 0 }),
+        /* @__PURE__ */ e("b", { children: c.meta.model_spans ?? 0 }),
         "model spans · ",
-        j($),
+        F(_),
         " (",
-        Math.round(100 * $ / (u * 1e3)),
+        Math.round(100 * _ / (g * 1e3)),
         "%)"
       ] }),
       /* @__PURE__ */ r("span", { children: [
-        /* @__PURE__ */ e("b", { children: (p.meta.credits ?? 0).toFixed(2) }),
+        /* @__PURE__ */ e("b", { children: (c.meta.credits ?? 0).toFixed(2) }),
         "credits"
       ] }),
-      M > 0 && /* @__PURE__ */ r("span", { style: { color: "var(--danger)" }, children: [
-        /* @__PURE__ */ e("b", { style: { color: "var(--danger)" }, children: M }),
+      z > 0 && /* @__PURE__ */ r("span", { style: { color: "var(--danger)" }, children: [
+        /* @__PURE__ */ e("b", { style: { color: "var(--danger)" }, children: z }),
         "refused or failed"
       ] }),
-      a && /* @__PURE__ */ e("span", { style: { color: "var(--accent)" }, children: "live" })
+      s && /* @__PURE__ */ e("span", { style: { color: "var(--accent)" }, children: "live" })
     ] }),
     /* @__PURE__ */ r("div", { className: "sf-tr-tools", children: [
-      /* @__PURE__ */ e("input", { value: g, onChange: (d) => i(d.target.value), placeholder: "Filter spans by name, command or path…", "aria-label": "Filter spans" }),
-      /* @__PURE__ */ e("button", { className: "sf-btn", onClick: () => h(/* @__PURE__ */ new Set()), children: "Expand all" }),
-      /* @__PURE__ */ e("button", { className: "sf-btn", onClick: () => h(new Set(t.filter((d) => d.kind === "turn").map((d) => d.id))), children: "Turns only" })
+      /* @__PURE__ */ e("input", { value: m, onChange: (a) => n(a.target.value), placeholder: "Filter spans by name, command or path…", "aria-label": "Filter spans" }),
+      /* @__PURE__ */ e("button", { className: "sf-btn", onClick: () => o(/* @__PURE__ */ new Set()), children: "Expand all" }),
+      /* @__PURE__ */ e("button", { className: "sf-btn", onClick: () => o(new Set(t.filter((a) => a.kind === "turn").map((a) => a.id))), children: "Turns only" })
     ] }),
     /* @__PURE__ */ r("div", { className: "sf-tr", role: "tree", children: [
       /* @__PURE__ */ r("div", { className: "sf-tr-head", children: [
         /* @__PURE__ */ e("div", { children: "Span" }),
-        /* @__PURE__ */ e("div", { className: "sf-tr-axis", children: [0, 0.25, 0.5, 0.75, 1].map((d) => /* @__PURE__ */ e("span", { style: { left: `calc(${d * 100}% - ${d === 1 ? 24 : d === 0 ? -6 : 0}px)` }, children: j(d * u * 1e3) }, d)) })
+        /* @__PURE__ */ e("div", { className: "sf-tr-axis", children: [0, 0.25, 0.5, 0.75, 1].map((a) => /* @__PURE__ */ e("span", { style: { left: `calc(${a * 100}% - ${a === 1 ? 24 : a === 0 ? -6 : 0}px)` }, children: F(a * g * 1e3) }, a)) })
       ] }),
-      l.map(({ sp: d, depth: y, kids: N }) => {
-        const L = (d.start - f) / u * 100, b = Math.max(0.3, (d.end - d.start) / u * 100), B = X(d);
-        return /* @__PURE__ */ r("div", { className: "sf-tr-row", role: "treeitem", "aria-selected": c === d.id, "data-sel": c === d.id, onClick: () => s(d.id === c ? null : d.id), children: [
-          /* @__PURE__ */ r("div", { style: { paddingLeft: 10 + y * 16 }, children: [
-            /* @__PURE__ */ e("span", { className: "sf-caret", onClick: (W) => {
-              W.stopPropagation(), N && x(d.id);
-            }, "aria-hidden": "true", children: N ? n.has(d.id) ? "▸" : "▾" : "" }),
-            /* @__PURE__ */ e("span", { className: "sf-dot", style: { background: B, width: 8, height: 8, flex: "none" } }),
-            /* @__PURE__ */ e("span", { className: "sf-tr-name", title: O(d), children: O(d) }),
-            d.kind === "tool" && d.input && /* @__PURE__ */ e("span", { className: "sf-tr-sub", title: d.input, children: d.input }),
-            d.kind === "turn" && d.meta.credits != null && /* @__PURE__ */ r("span", { className: "sf-chip", children: [
-              d.meta.credits.toFixed(2),
+      d.map(({ sp: a, depth: b, kids: k }) => {
+        const B = (a.start - u) / g * 100, x = Math.max(0.3, (a.end - a.start) / g * 100), P = ee(a);
+        return /* @__PURE__ */ r("div", { className: "sf-tr-row", role: "treeitem", "aria-selected": h === a.id, "data-sel": h === a.id, onClick: () => l(a.id === h ? null : a.id), children: [
+          /* @__PURE__ */ r("div", { style: { paddingLeft: 10 + b * 16 }, children: [
+            /* @__PURE__ */ e("span", { className: "sf-caret", onClick: (H) => {
+              H.stopPropagation(), k && w(a.id);
+            }, "aria-hidden": "true", children: k ? i.has(a.id) ? "▸" : "▾" : "" }),
+            /* @__PURE__ */ e("span", { className: "sf-dot", style: { background: P, width: 8, height: 8, flex: "none" } }),
+            /* @__PURE__ */ e("span", { className: "sf-tr-name", title: G(a), children: G(a) }),
+            a.kind === "tool" && a.input && /* @__PURE__ */ e("span", { className: "sf-tr-sub", title: a.input, children: a.input }),
+            a.kind === "turn" && a.meta.credits != null && /* @__PURE__ */ r("span", { className: "sf-chip", children: [
+              a.meta.credits.toFixed(2),
               " cr"
             ] })
           ] }),
           /* @__PURE__ */ r("div", { children: [
-            /* @__PURE__ */ e("div", { className: "sf-tr-track", children: /* @__PURE__ */ e("span", { className: "sf-tr-bar", "data-status": d.status, style: { left: `${L}%`, width: `${b}%`, background: B } }) }),
-            /* @__PURE__ */ e("span", { className: "sf-tr-dur", children: j((d.end - d.start) * 1e3) })
+            /* @__PURE__ */ e("div", { className: "sf-tr-track", children: /* @__PURE__ */ e("span", { className: "sf-tr-bar", "data-status": a.status, style: { left: `${B}%`, width: `${x}%`, background: P } }) }),
+            /* @__PURE__ */ e("span", { className: "sf-tr-dur", children: F((a.end - a.start) * 1e3) })
           ] })
-        ] }, d.id);
+        ] }, a.id);
       })
     ] }),
-    o && /* @__PURE__ */ r("div", { className: "sf-tr-detail", children: [
+    p && /* @__PURE__ */ r("div", { className: "sf-tr-detail", children: [
       /* @__PURE__ */ r("div", { className: "sf-row", style: { marginBottom: 6 }, children: [
-        /* @__PURE__ */ e("span", { className: "sf-dot", style: { background: X(o), width: 9, height: 9 } }),
-        /* @__PURE__ */ e("b", { style: { color: "var(--text-strong)" }, children: O(o) }),
-        /* @__PURE__ */ e(A, { tone: o.status === "ok" ? "var(--ok)" : o.status === "running" ? "var(--accent)" : o.status === "warn" ? "var(--warn)" : "var(--danger)", children: o.status }),
+        /* @__PURE__ */ e("span", { className: "sf-dot", style: { background: ee(p), width: 9, height: 9 } }),
+        /* @__PURE__ */ e("b", { style: { color: "var(--text-strong)" }, children: G(p) }),
+        /* @__PURE__ */ e(C, { tone: p.status === "ok" ? "var(--ok)" : p.status === "running" ? "var(--accent)" : p.status === "warn" ? "var(--warn)" : "var(--danger)", children: p.status }),
         /* @__PURE__ */ r("span", { style: { color: "var(--muted)", fontSize: 12 }, children: [
-          o.kind,
-          o.meta.tool ? ` · ${o.meta.tool}` : "",
-          o.meta.kind ? ` · ${o.meta.kind}` : ""
+          p.kind,
+          p.meta.tool ? ` · ${p.meta.tool}` : "",
+          p.meta.kind ? ` · ${p.meta.kind}` : ""
         ] })
       ] }),
       /* @__PURE__ */ r("div", { className: "sf-tr-kv", children: [
@@ -539,120 +539,120 @@ function $e({ spans: t, live: a }) {
           "start ",
           /* @__PURE__ */ r("b", { children: [
             "+",
-            j((o.start - f) * 1e3)
+            F((p.start - u) * 1e3)
           ] })
         ] }),
         /* @__PURE__ */ r("span", { children: [
           "duration ",
-          /* @__PURE__ */ e("b", { children: j((o.end - o.start) * 1e3) })
+          /* @__PURE__ */ e("b", { children: F((p.end - p.start) * 1e3) })
         ] }),
-        o.meta.approval_ms != null && /* @__PURE__ */ r("span", { children: [
+        p.meta.approval_ms != null && /* @__PURE__ */ r("span", { children: [
           "approval wait ",
-          /* @__PURE__ */ e("b", { children: j(o.meta.approval_ms) })
+          /* @__PURE__ */ e("b", { children: F(p.meta.approval_ms) })
         ] }),
-        o.meta.credits != null && o.kind !== "run" && /* @__PURE__ */ r("span", { children: [
+        p.meta.credits != null && p.kind !== "run" && /* @__PURE__ */ r("span", { children: [
           "credits ",
-          /* @__PURE__ */ e("b", { children: o.meta.credits.toFixed(3) })
+          /* @__PURE__ */ e("b", { children: p.meta.credits.toFixed(3) })
         ] }),
-        o.meta.model_calls != null && /* @__PURE__ */ r("span", { children: [
+        p.meta.model_calls != null && /* @__PURE__ */ r("span", { children: [
           "model calls ",
-          /* @__PURE__ */ e("b", { children: o.meta.model_calls })
+          /* @__PURE__ */ e("b", { children: p.meta.model_calls })
         ] }),
-        o.meta.context_pct != null && /* @__PURE__ */ r("span", { children: [
+        p.meta.context_pct != null && /* @__PURE__ */ r("span", { children: [
           "context used ",
           /* @__PURE__ */ r("b", { children: [
-            o.meta.context_pct.toFixed(1),
+            p.meta.context_pct.toFixed(1),
             "%"
           ] })
         ] }),
-        o.meta.model && /* @__PURE__ */ r("span", { children: [
+        p.meta.model && /* @__PURE__ */ r("span", { children: [
           "model ",
-          /* @__PURE__ */ e("b", { children: o.meta.model })
+          /* @__PURE__ */ e("b", { children: p.meta.model })
         ] })
       ] }),
-      o.input && /* @__PURE__ */ r(F, { children: [
-        /* @__PURE__ */ e("div", { className: "sf-label", children: o.kind === "turn" ? "prompt" : "input" }),
-        /* @__PURE__ */ e("pre", { className: "sf-pre", children: o.input })
+      p.input && /* @__PURE__ */ r($, { children: [
+        /* @__PURE__ */ e("div", { className: "sf-label", children: p.kind === "turn" ? "prompt" : "input" }),
+        /* @__PURE__ */ e("pre", { className: "sf-pre", children: p.input })
       ] }),
-      o.output && /* @__PURE__ */ r(F, { children: [
-        /* @__PURE__ */ e("div", { className: "sf-label", children: o.kind === "turn" ? "stop reason" : "output" }),
-        /* @__PURE__ */ e("pre", { className: "sf-pre", children: o.output })
+      p.output && /* @__PURE__ */ r($, { children: [
+        /* @__PURE__ */ e("div", { className: "sf-label", children: p.kind === "turn" ? "stop reason" : "output" }),
+        /* @__PURE__ */ e("pre", { className: "sf-pre", children: p.output })
       ] }),
-      !o.input && !o.output && /* @__PURE__ */ e("div", { className: "sf-empty", style: { padding: 8 }, children: "No input or output recorded for this span." })
+      !p.input && !p.output && /* @__PURE__ */ e("div", { className: "sf-empty", style: { padding: 8 }, children: "No input or output recorded for this span." })
     ] })
   ] });
 }
-function ze({ run: t, api: a, onClose: n }) {
-  var x;
-  const [h, c] = k("steps"), [s, g] = k(null), [i, p] = k(null), [f, u] = k(null);
-  H(() => {
+function Me({ run: t, api: s, onClose: i }) {
+  var w;
+  const [o, h] = y("steps"), [l, m] = y(null), [n, c] = y(null), [u, g] = y(null);
+  D(() => {
     let v = !0;
-    const $ = async () => {
+    const _ = async () => {
       try {
-        if (h === "steps") {
-          const o = await a.get(`${P}/runs/${encodeURIComponent(t.id)}/steps`);
+        if (o === "steps") {
+          const p = await s.get(`${W}/runs/${encodeURIComponent(t.id)}/steps`);
           if (!v) return;
-          o.error ? u(o.error) : (g(o.steps), u(null));
+          p.error ? g(p.error) : (m(p.steps), g(null));
         } else {
-          const o = await a.get(`${P}/runs/${encodeURIComponent(t.id)}/trace`);
+          const p = await s.get(`${W}/runs/${encodeURIComponent(t.id)}/trace`);
           if (!v) return;
-          o.error ? u(o.error) : (p(o.found ? o.spans : []), u(null));
+          p.error ? g(p.error) : (c(p.found ? p.spans : []), g(null));
         }
-      } catch (o) {
-        v && u(String(o));
+      } catch (p) {
+        v && g(String(p));
       }
     };
-    $();
-    const M = t.live ? window.setInterval($, 4e3) : null;
+    _();
+    const z = t.live ? window.setInterval(_, 4e3) : null;
     return () => {
-      v = !1, M && window.clearInterval(M);
+      v = !1, z && window.clearInterval(z);
     };
-  }, [a, t.id, t.live, h]);
-  const m = t.session, l = /* @__PURE__ */ e("div", { className: "sf-views", role: "tablist", "aria-label": "Transcript view", children: ["steps", "trace", "json"].map((v) => /* @__PURE__ */ e("button", { role: "tab", "aria-selected": h === v, "data-on": h === v, onClick: () => c(v), children: v === "steps" ? "Steps" : v === "trace" ? "Trace" : "JSON" }, v)) });
+  }, [s, t.id, t.live, o]);
+  const f = t.session, d = /* @__PURE__ */ e("div", { className: "sf-views", role: "tablist", "aria-label": "Transcript view", children: ["steps", "trace", "json"].map((v) => /* @__PURE__ */ e("button", { role: "tab", "aria-selected": o === v, "data-on": o === v, onClick: () => h(v), children: v === "steps" ? "Steps" : v === "trace" ? "Trace" : "JSON" }, v)) });
   return /* @__PURE__ */ r(
-    ne,
+    Z,
     {
-      onClose: n,
-      wide: h !== "steps",
-      actions: l,
+      onClose: i,
+      wide: o !== "steps",
+      actions: d,
       title: /* @__PURE__ */ r("span", { className: "sf-row", children: [
-        /* @__PURE__ */ e(re, { size: 16, style: { color: S(t.agent) } }),
-        R(t.agent),
+        /* @__PURE__ */ e(le, { size: 16, style: { color: E(t.agent) } }),
+        A(t.agent),
         " ",
         /* @__PURE__ */ e("span", { style: { color: "var(--muted)", fontWeight: 400 }, children: t.kind }),
         " ",
-        /* @__PURE__ */ e(K, { o: t.outcome, live: t.live })
+        /* @__PURE__ */ e(J, { o: t.outcome, live: t.live })
       ] }),
       sub: /* @__PURE__ */ r("span", { children: [
-        (m == null ? void 0 : m.title) ?? "",
+        (f == null ? void 0 : f.title) ?? "",
         " · ",
-        (m == null ? void 0 : m.model) ?? "",
+        (f == null ? void 0 : f.model) ?? "",
         " ",
-        m != null && m.effort ? `(${m.effort})` : "",
+        f != null && f.effort ? `(${f.effort})` : "",
         " · ",
-        T(t.duration_ms),
+        S(t.duration_ms),
         " · ",
-        (m == null ? void 0 : m.tool_calls) ?? 0,
+        (f == null ? void 0 : f.tool_calls) ?? 0,
         " tool calls · ",
-        ((x = m == null ? void 0 : m.credits) == null ? void 0 : x.toFixed(2)) ?? "0",
+        ((w = f == null ? void 0 : f.credits) == null ? void 0 : w.toFixed(2)) ?? "0",
         " credits",
-        m != null && m.issue ? ` · #${m.issue}` : "",
-        m != null && m.pr ? ` · PR ${m.pr}` : ""
+        f != null && f.issue ? ` · #${f.issue}` : "",
+        f != null && f.pr ? ` · PR ${f.pr}` : ""
       ] }),
       children: [
         t.detail && /* @__PURE__ */ r("div", { className: "sf-warnbox", children: [
-          /* @__PURE__ */ e(Y, { size: 13, style: { verticalAlign: -2 } }),
+          /* @__PURE__ */ e(Q, { size: 13, style: { verticalAlign: -2 } }),
           " ",
           t.detail
         ] }),
-        f && /* @__PURE__ */ e("div", { className: "sf-empty", children: f }),
-        h !== "steps" && !i && !f && /* @__PURE__ */ e("div", { className: "sf-empty", children: "Building trace…" }),
-        h !== "steps" && i && i.length === 0 && /* @__PURE__ */ e("div", { className: "sf-empty", children: "Transcript not available on this gateway (the run happened on another machine)." }),
-        h === "trace" && i && i.length > 0 && /* @__PURE__ */ e($e, { spans: i, live: t.live }),
-        h === "json" && i && i.length > 0 && /* @__PURE__ */ e("pre", { className: "sf-pre", style: { maxHeight: "none" }, children: JSON.stringify(i, null, 2) }),
-        h === "steps" && !s && !f && /* @__PURE__ */ e("div", { className: "sf-empty", children: "Loading transcript…" }),
-        h === "steps" && s && s.length === 0 && /* @__PURE__ */ e("div", { className: "sf-empty", children: "Transcript not available on this gateway (the run happened on another machine)." }),
-        h === "steps" && (s == null ? void 0 : s.map((v, $) => v.kind === "tool" ? /* @__PURE__ */ r("div", { className: "sf-step", children: [
+        u && /* @__PURE__ */ e("div", { className: "sf-empty", children: u }),
+        o !== "steps" && !n && !u && /* @__PURE__ */ e("div", { className: "sf-empty", children: "Building trace…" }),
+        o !== "steps" && n && n.length === 0 && /* @__PURE__ */ e("div", { className: "sf-empty", children: "Transcript not available on this gateway (the run happened on another machine)." }),
+        o === "trace" && n && n.length > 0 && /* @__PURE__ */ e(ze, { spans: n, live: t.live }),
+        o === "json" && n && n.length > 0 && /* @__PURE__ */ e("pre", { className: "sf-pre", style: { maxHeight: "none" }, children: JSON.stringify(n, null, 2) }),
+        o === "steps" && !l && !u && /* @__PURE__ */ e("div", { className: "sf-empty", children: "Loading transcript…" }),
+        o === "steps" && l && l.length === 0 && /* @__PURE__ */ e("div", { className: "sf-empty", children: "Transcript not available on this gateway (the run happened on another machine)." }),
+        o === "steps" && (l == null ? void 0 : l.map((v, _) => v.kind === "tool" ? /* @__PURE__ */ r("div", { className: "sf-step", children: [
           /* @__PURE__ */ e("span", { className: "sf-dot", style: { marginTop: 5, background: v.ok === !1 ? "var(--danger)" : v.ok ? "var(--ok)" : "var(--muted)" } }),
           /* @__PURE__ */ r("div", { style: { minWidth: 0, flex: 1 }, children: [
             /* @__PURE__ */ r("div", { style: { color: "var(--text-strong)" }, children: [
@@ -663,157 +663,157 @@ function ze({ run: t, api: a, onClose: n }) {
             v.detail && /* @__PURE__ */ e("div", { className: "sf-mono", children: v.detail })
           ] }),
           /* @__PURE__ */ e("span", { style: { color: "var(--muted)", fontSize: 11, whiteSpace: "nowrap" }, children: v.t ? new Date(v.t).toLocaleTimeString() : "" })
-        ] }, $) : v.kind === "text" ? /* @__PURE__ */ r("div", { className: "sf-step", children: [
-          /* @__PURE__ */ e("span", { className: "sf-dot", style: { marginTop: 5, background: S(t.agent) } }),
+        ] }, _) : v.kind === "text" ? /* @__PURE__ */ r("div", { className: "sf-step", children: [
+          /* @__PURE__ */ e("span", { className: "sf-dot", style: { marginTop: 5, background: E(t.agent) } }),
           /* @__PURE__ */ e("div", { className: "sf-text", style: { flex: 1 }, children: v.text })
-        ] }, $) : /* @__PURE__ */ r("div", { className: "sf-step", style: { color: "var(--muted)" }, children: [
-          /* @__PURE__ */ e(he, { size: 14 }),
+        ] }, _) : /* @__PURE__ */ r("div", { className: "sf-step", style: { color: "var(--muted)" }, children: [
+          /* @__PURE__ */ e(ge, { size: 14 }),
           " turn ended (",
           v.reason,
           ")"
-        ] }, $)))
+        ] }, _)))
       ]
     }
   );
 }
-function Ce({ state: t }) {
-  const a = Math.max(1, ...t.agents.map((s) => s.avg_duration_ms ?? 0)), n = q(() => {
-    var p;
-    const s = [], g = /* @__PURE__ */ new Date();
-    g.setHours(0, 0, 0, 0);
-    for (let f = 13; f >= 0; f--) {
-      const u = new Date(g);
-      u.setDate(g.getDate() - f), s.push({ day: u.toLocaleDateString([], { weekday: "short" }), completed: 0, failed: 0, credits: 0 });
+function Re({ state: t }) {
+  const s = Math.max(1, ...t.agents.map((l) => l.avg_duration_ms ?? 0)), i = X(() => {
+    var c;
+    const l = [], m = /* @__PURE__ */ new Date();
+    m.setHours(0, 0, 0, 0);
+    for (let u = 13; u >= 0; u--) {
+      const g = new Date(m);
+      g.setDate(m.getDate() - u), l.push({ day: g.toLocaleDateString([], { weekday: "short" }), completed: 0, failed: 0, credits: 0 });
     }
-    const i = g.getTime() / 1e3 - 13 * 86400;
-    for (const f of t.runs) {
-      if (!f.started_at || f.started_at < i) continue;
-      const u = Math.min(13, Math.floor((f.started_at - i) / 86400));
-      f.outcome === "completed" ? s[u].completed++ : f.outcome !== "running" && s[u].failed++, s[u].credits += ((p = f.session) == null ? void 0 : p.credits) ?? 0;
+    const n = m.getTime() / 1e3 - 13 * 86400;
+    for (const u of t.runs) {
+      if (!u.started_at || u.started_at < n) continue;
+      const g = Math.min(13, Math.floor((u.started_at - n) / 86400));
+      u.outcome === "completed" ? l[g].completed++ : u.outcome !== "running" && l[g].failed++, l[g].credits += ((c = u.session) == null ? void 0 : c.credits) ?? 0;
     }
-    return s;
-  }, [t.runs]), h = Math.max(1, ...n.map((s) => s.completed + s.failed)), c = Math.max(1, ...n.map((s) => s.credits));
-  return /* @__PURE__ */ r(F, { children: [
-    /* @__PURE__ */ e("div", { className: "sf-grid", style: { marginBottom: 16 }, children: t.agents.map((s) => /* @__PURE__ */ r("div", { className: "sf-agent", style: { "--sf-c": S(s.id) }, children: [
+    return l;
+  }, [t.runs]), o = Math.max(1, ...i.map((l) => l.completed + l.failed)), h = Math.max(1, ...i.map((l) => l.credits));
+  return /* @__PURE__ */ r($, { children: [
+    /* @__PURE__ */ e("div", { className: "sf-grid", style: { marginBottom: 16 }, children: t.agents.map((l) => /* @__PURE__ */ r("div", { className: "sf-agent", style: { "--sf-c": E(l.id) }, children: [
       /* @__PURE__ */ r("div", { className: "sf-row", style: { justifyContent: "space-between" }, children: [
         /* @__PURE__ */ r("div", { className: "sf-row", children: [
-          /* @__PURE__ */ e(re, { size: 16, style: { color: S(s.id) } }),
-          /* @__PURE__ */ e("strong", { style: { color: "var(--text-strong)" }, children: s.label })
+          /* @__PURE__ */ e(le, { size: 16, style: { color: E(l.id) } }),
+          /* @__PURE__ */ e("strong", { style: { color: "var(--text-strong)" }, children: l.label })
         ] }),
-        s.live > 0 ? /* @__PURE__ */ r(A, { tone: "var(--accent)", children: [
+        l.live > 0 ? /* @__PURE__ */ r(C, { tone: "var(--accent)", children: [
           /* @__PURE__ */ e("span", { className: "sf-dot sf-pulse", style: { background: "var(--accent)", width: 7, height: 7 } }),
           "running"
-        ] }) : s.installed ? /* @__PURE__ */ e(A, { tone: "var(--ok)", children: "template installed" }) : /* @__PURE__ */ e(A, { tone: "var(--danger)", children: "template missing" })
+        ] }) : l.installed ? /* @__PURE__ */ e(C, { tone: "var(--ok)", children: "template installed" }) : /* @__PURE__ */ e(C, { tone: "var(--danger)", children: "template missing" })
       ] }),
-      /* @__PURE__ */ e("div", { style: { fontSize: 12, color: "var(--muted)", marginTop: 4 }, children: s.role }),
+      /* @__PURE__ */ e("div", { style: { fontSize: 12, color: "var(--muted)", marginTop: 4 }, children: l.role }),
       /* @__PURE__ */ r("dl", { className: "sf-kv", children: [
         /* @__PURE__ */ e("dt", { children: "Runs" }),
         /* @__PURE__ */ r("dd", { children: [
-          s.runs,
+          l.runs,
           " ",
           /* @__PURE__ */ r("span", { style: { color: "var(--muted)", fontWeight: 400 }, children: [
             "(",
-            s.completed,
+            l.completed,
             " ok, ",
-            s.failed,
+            l.failed,
             " failed)"
           ] })
         ] }),
         /* @__PURE__ */ e("dt", { children: "Avg / p90" }),
         /* @__PURE__ */ r("dd", { children: [
-          T(s.avg_duration_ms),
+          S(l.avg_duration_ms),
           " / ",
-          T(s.p90_duration_ms)
+          S(l.p90_duration_ms)
         ] }),
         /* @__PURE__ */ e("dt", { children: "Avg credits" }),
-        /* @__PURE__ */ e("dd", { children: s.avg_credits ?? "–" }),
+        /* @__PURE__ */ e("dd", { children: l.avg_credits ?? "–" }),
         /* @__PURE__ */ e("dt", { children: "Model" }),
-        /* @__PURE__ */ e("dd", { className: "sf-mono", children: s.model ?? "–" }),
+        /* @__PURE__ */ e("dd", { className: "sf-mono", children: l.model ?? "–" }),
         /* @__PURE__ */ e("dt", { children: "Last run" }),
         /* @__PURE__ */ r("dd", { children: [
-          I(s.last_run_at),
+          L(l.last_run_at),
           " ",
-          s.last_outcome && /* @__PURE__ */ r("span", { style: { color: ae(s.last_outcome) }, children: [
+          l.last_outcome && /* @__PURE__ */ r("span", { style: { color: de(l.last_outcome) }, children: [
             "· ",
-            s.last_outcome
+            l.last_outcome
           ] })
         ] })
       ] }),
-      /* @__PURE__ */ e("div", { className: "sf-bar", title: "Average duration relative to the slowest agent", children: /* @__PURE__ */ e("i", { style: { width: `${Math.round(100 * (s.avg_duration_ms ?? 0) / a)}%` } }) })
-    ] }, s.id)) }),
+      /* @__PURE__ */ e("div", { className: "sf-bar", title: "Average duration relative to the slowest agent", children: /* @__PURE__ */ e("i", { style: { width: `${Math.round(100 * (l.avg_duration_ms ?? 0) / s)}%` } }) })
+    ] }, l.id)) }),
     /* @__PURE__ */ r("div", { className: "sf-grid", children: [
-      /* @__PURE__ */ r(C, { children: [
-        /* @__PURE__ */ e(z, { children: "Runs per day (14d)" }),
-        /* @__PURE__ */ e("div", { className: "sf-spark", style: { "--sf-c": "var(--accent)" }, children: n.map((s, g) => /* @__PURE__ */ e("i", { title: `${s.day}: ${s.completed} ok, ${s.failed} failed`, style: { height: `${Math.round(100 * (s.completed + s.failed) / h)}%`, background: s.failed ? `linear-gradient(to top, var(--danger) ${Math.round(100 * s.failed / Math.max(1, s.completed + s.failed))}%, var(--accent) 0)` : void 0 } }, g)) }),
+      /* @__PURE__ */ r(T, { children: [
+        /* @__PURE__ */ e(R, { children: "Runs per day (14d)" }),
+        /* @__PURE__ */ e("div", { className: "sf-spark", style: { "--sf-c": "var(--accent)" }, children: i.map((l, m) => /* @__PURE__ */ e("i", { title: `${l.day}: ${l.completed} ok, ${l.failed} failed`, style: { height: `${Math.round(100 * (l.completed + l.failed) / o)}%`, background: l.failed ? `linear-gradient(to top, var(--danger) ${Math.round(100 * l.failed / Math.max(1, l.completed + l.failed))}%, var(--accent) 0)` : void 0 } }, m)) }),
         /* @__PURE__ */ r("div", { className: "sf-meta", style: { justifyContent: "space-between" }, children: [
-          /* @__PURE__ */ e("span", { children: n[0].day }),
+          /* @__PURE__ */ e("span", { children: i[0].day }),
           /* @__PURE__ */ e("span", { children: "today" })
         ] })
       ] }),
-      /* @__PURE__ */ r(C, { children: [
-        /* @__PURE__ */ e(z, { children: "Credits per day (14d)" }),
-        /* @__PURE__ */ e("div", { className: "sf-spark", style: { "--sf-c": "var(--warn)" }, children: n.map((s, g) => /* @__PURE__ */ e("i", { title: `${s.day}: ${s.credits.toFixed(1)} credits`, style: { height: `${Math.round(100 * s.credits / c)}%` } }, g)) }),
+      /* @__PURE__ */ r(T, { children: [
+        /* @__PURE__ */ e(R, { children: "Credits per day (14d)" }),
+        /* @__PURE__ */ e("div", { className: "sf-spark", style: { "--sf-c": "var(--warn)" }, children: i.map((l, m) => /* @__PURE__ */ e("i", { title: `${l.day}: ${l.credits.toFixed(1)} credits`, style: { height: `${Math.round(100 * l.credits / h)}%` } }, m)) }),
         /* @__PURE__ */ r("div", { className: "sf-meta", style: { justifyContent: "space-between" }, children: [
-          /* @__PURE__ */ e("span", { children: n[0].day }),
+          /* @__PURE__ */ e("span", { children: i[0].day }),
           /* @__PURE__ */ e("span", { children: "today" })
         ] })
       ] })
     ] })
   ] });
 }
-const _ = (t, a = 1) => t == null ? "–" : t.toFixed(a), Se = (t) => t == null ? "–" : t.toLocaleString(), se = ["delivery-planner", "delivery-implementer", "delivery-reviewer", "delivery-scribe", "github-worker"];
-function Q({ parts: t, total: a, height: n = 8 }) {
-  const h = Math.max(a, 1e-4);
+const M = (t, s = 1) => t == null ? "–" : t.toFixed(s), Te = (t) => t == null ? "–" : t.toLocaleString(), oe = ["delivery-planner", "delivery-implementer", "delivery-reviewer", "delivery-scribe", "github-worker"];
+function te({ parts: t, total: s, height: i = 8 }) {
+  const o = Math.max(s, 1e-4);
   return /* @__PURE__ */ e(
     "div",
     {
-      style: { display: "flex", height: n, borderRadius: n / 2, overflow: "hidden", background: "var(--bg-elevated)", width: "100%" },
-      title: Object.entries(t).map(([c, s]) => `${R(c)} ${s.toFixed(2)}`).join(" · "),
-      children: se.filter((c) => t[c]).map((c) => /* @__PURE__ */ e("span", { style: { width: `${100 * t[c] / h}%`, background: S(c) } }, c))
+      style: { display: "flex", height: i, borderRadius: i / 2, overflow: "hidden", background: "var(--bg-elevated)", width: "100%" },
+      title: Object.entries(t).map(([h, l]) => `${A(h)} ${l.toFixed(2)}`).join(" · "),
+      children: oe.filter((h) => t[h]).map((h) => /* @__PURE__ */ e("span", { style: { width: `${100 * t[h] / o}%`, background: E(h) } }, h))
     }
   );
 }
-function Me({ costs: t, onOpen: a }) {
-  var f, u, m;
-  const n = t.totals, h = Math.max(1e-4, ...t.per_day.map((l) => l.credits)), c = Math.max(1e-4, ...t.per_issue.map((l) => l.credits)), [s, g] = k(!1), i = s ? t.per_issue : t.per_issue.slice(0, 10), p = t.per_agent.reduce((l, x) => l + x.credits, 0);
+function Ae({ costs: t, onOpen: s }) {
+  var u, g, f;
+  const i = t.totals, o = Math.max(1e-4, ...t.per_day.map((d) => d.credits)), h = Math.max(1e-4, ...t.per_issue.map((d) => d.credits)), [l, m] = y(!1), n = l ? t.per_issue : t.per_issue.slice(0, 10), c = t.per_agent.reduce((d, w) => d + w.credits, 0);
   return /* @__PURE__ */ r("div", { children: [
     /* @__PURE__ */ r("div", { className: "sf-stats", children: [
-      /* @__PURE__ */ e(w, { label: "Credits, all runs", value: _(n.credits_total), accent: !0 }),
-      /* @__PURE__ */ e(w, { label: "Credits, 7 days", value: _(n.credits_week) }),
-      /* @__PURE__ */ e(w, { label: "Per hop (avg)", value: _(n.avg_per_hop, 2) }),
-      /* @__PURE__ */ e(w, { label: "Per issue (avg)", value: _(n.avg_per_issue) }),
-      /* @__PURE__ */ e(w, { label: "Per delivered issue (median)", value: _(n.median_per_delivered_issue) }),
-      /* @__PURE__ */ e(w, { label: "Per shipped issue (avg)", value: _(n.avg_per_shipped_issue) })
+      /* @__PURE__ */ e(N, { label: "Credits, all runs", value: M(i.credits_total), accent: !0 }),
+      /* @__PURE__ */ e(N, { label: "Credits, 7 days", value: M(i.credits_week) }),
+      /* @__PURE__ */ e(N, { label: "Per hop (avg)", value: M(i.avg_per_hop, 2) }),
+      /* @__PURE__ */ e(N, { label: "Per issue (avg)", value: M(i.avg_per_issue) }),
+      /* @__PURE__ */ e(N, { label: "Per delivered issue (median)", value: M(i.median_per_delivered_issue) }),
+      /* @__PURE__ */ e(N, { label: "Per shipped issue (avg)", value: M(i.avg_per_shipped_issue) })
     ] }),
     !t.tokens_recorded && /* @__PURE__ */ r("div", { className: "sf-legend", children: [
       /* @__PURE__ */ e("span", { className: "sf-legend-h", children: "Unit" }),
       /* @__PURE__ */ e("span", { children: "Credits are what kiro-cli records for a webhook run; token counts are not written on this surface. Model calls and context size stand in for them." })
     ] }),
     /* @__PURE__ */ r("div", { className: "sf-grid", style: { marginBottom: 16, gridTemplateColumns: "minmax(0,2fr) minmax(0,1fr)" }, children: [
-      /* @__PURE__ */ r(C, { children: [
-        /* @__PURE__ */ e(z, { children: "Credits per day, last 14 days" }),
-        /* @__PURE__ */ e("div", { className: "sf-spark", style: { height: 120, marginTop: 10 }, children: t.per_day.map((l) => /* @__PURE__ */ r(
+      /* @__PURE__ */ r(T, { children: [
+        /* @__PURE__ */ e(R, { children: "Credits per day, last 14 days" }),
+        /* @__PURE__ */ e("div", { className: "sf-spark", style: { height: 120, marginTop: 10 }, children: t.per_day.map((d) => /* @__PURE__ */ r(
           "div",
           {
-            title: `${l.day}: ${l.credits.toFixed(1)} credits, ${l.runs} runs
-${Object.entries(l.by_agent).map(([x, v]) => `${R(x)} ${v.toFixed(1)}`).join(", ")}`,
+            title: `${d.day}: ${d.credits.toFixed(1)} credits, ${d.runs} runs
+${Object.entries(d.by_agent).map(([w, v]) => `${A(w)} ${v.toFixed(1)}`).join(", ")}`,
             style: { flex: 1, display: "flex", flexDirection: "column", justifyContent: "flex-end", height: "100%", borderRadius: "2px 2px 0 0", overflow: "hidden" },
             children: [
-              se.filter((x) => l.by_agent[x]).map((x) => /* @__PURE__ */ e("span", { style: { height: `${Math.round(100 * l.by_agent[x] / h)}%`, background: S(x), display: "block" } }, x)),
-              l.credits === 0 && /* @__PURE__ */ e("span", { style: { height: 2, background: "var(--border)", display: "block" } })
+              oe.filter((w) => d.by_agent[w]).map((w) => /* @__PURE__ */ e("span", { style: { height: `${Math.round(100 * d.by_agent[w] / o)}%`, background: E(w), display: "block" } }, w)),
+              d.credits === 0 && /* @__PURE__ */ e("span", { style: { height: 2, background: "var(--border)", display: "block" } })
             ]
           },
-          l.day
+          d.day
         )) }),
         /* @__PURE__ */ r("div", { style: { display: "flex", justifyContent: "space-between", fontSize: 10.5, color: "var(--muted)", marginTop: 4 }, children: [
-          /* @__PURE__ */ e("span", { children: (f = t.per_day[0]) == null ? void 0 : f.day.slice(5) }),
-          /* @__PURE__ */ e("span", { children: (u = t.per_day[Math.floor(t.per_day.length / 2)]) == null ? void 0 : u.day.slice(5) }),
-          /* @__PURE__ */ e("span", { children: (m = t.per_day[t.per_day.length - 1]) == null ? void 0 : m.day.slice(5) })
+          /* @__PURE__ */ e("span", { children: (u = t.per_day[0]) == null ? void 0 : u.day.slice(5) }),
+          /* @__PURE__ */ e("span", { children: (g = t.per_day[Math.floor(t.per_day.length / 2)]) == null ? void 0 : g.day.slice(5) }),
+          /* @__PURE__ */ e("span", { children: (f = t.per_day[t.per_day.length - 1]) == null ? void 0 : f.day.slice(5) })
         ] })
       ] }),
-      /* @__PURE__ */ r(C, { children: [
-        /* @__PURE__ */ e(z, { children: "By agent" }),
-        /* @__PURE__ */ e(Q, { parts: Object.fromEntries(t.per_agent.map((l) => [l.agent, l.credits])), total: p, height: 10 }),
+      /* @__PURE__ */ r(T, { children: [
+        /* @__PURE__ */ e(R, { children: "By agent" }),
+        /* @__PURE__ */ e(te, { parts: Object.fromEntries(t.per_agent.map((d) => [d.agent, d.credits])), total: c, height: 10 }),
         /* @__PURE__ */ r("table", { className: "sf-table", style: { marginTop: 10 }, children: [
           /* @__PURE__ */ e("thead", { children: /* @__PURE__ */ r("tr", { children: [
             /* @__PURE__ */ e("th", { children: "Agent" }),
@@ -822,30 +822,30 @@ ${Object.entries(l.by_agent).map(([x, v]) => `${R(x)} ${v.toFixed(1)}`).join(", 
             /* @__PURE__ */ e("th", { children: "Avg" }),
             /* @__PURE__ */ e("th", { children: "Cr/min" })
           ] }) }),
-          /* @__PURE__ */ e("tbody", { children: t.per_agent.map((l) => /* @__PURE__ */ r("tr", { children: [
+          /* @__PURE__ */ e("tbody", { children: t.per_agent.map((d) => /* @__PURE__ */ r("tr", { children: [
             /* @__PURE__ */ e("td", { children: /* @__PURE__ */ r("span", { className: "sf-row", children: [
-              /* @__PURE__ */ e("span", { className: "sf-dot", style: { background: S(l.agent) } }),
-              R(l.agent)
+              /* @__PURE__ */ e("span", { className: "sf-dot", style: { background: E(d.agent) } }),
+              A(d.agent)
             ] }) }),
-            /* @__PURE__ */ e("td", { children: l.runs }),
+            /* @__PURE__ */ e("td", { children: d.runs }),
             /* @__PURE__ */ r("td", { children: [
-              _(l.credits),
+              M(d.credits),
               " ",
               /* @__PURE__ */ r("span", { style: { color: "var(--muted)", fontSize: 11 }, children: [
-                p ? Math.round(100 * l.credits / p) : 0,
+                c ? Math.round(100 * d.credits / c) : 0,
                 "%"
               ] })
             ] }),
-            /* @__PURE__ */ e("td", { children: _(l.avg_credits, 2) }),
-            /* @__PURE__ */ e("td", { children: _(l.credits_per_minute, 2) })
-          ] }, l.agent)) })
+            /* @__PURE__ */ e("td", { children: M(d.avg_credits, 2) }),
+            /* @__PURE__ */ e("td", { children: M(d.credits_per_minute, 2) })
+          ] }, d.agent)) })
         ] })
       ] })
     ] }),
-    /* @__PURE__ */ r(C, { children: [
+    /* @__PURE__ */ r(T, { children: [
       /* @__PURE__ */ r("div", { className: "sf-row", style: { justifyContent: "space-between" }, children: [
-        /* @__PURE__ */ e(z, { children: "Most expensive issues" }),
-        t.per_issue.length > 10 && /* @__PURE__ */ e("button", { className: "sf-btn", onClick: () => g((l) => !l), children: s ? "Top 10" : `All ${t.per_issue.length}` })
+        /* @__PURE__ */ e(R, { children: "Most expensive issues" }),
+        t.per_issue.length > 10 && /* @__PURE__ */ e("button", { className: "sf-btn", onClick: () => m((d) => !d), children: l ? "Top 10" : `All ${t.per_issue.length}` })
       ] }),
       /* @__PURE__ */ r("table", { className: "sf-table", style: { marginTop: 8 }, children: [
         /* @__PURE__ */ e("thead", { children: /* @__PURE__ */ r("tr", { children: [
@@ -857,30 +857,30 @@ ${Object.entries(l.by_agent).map(([x, v]) => `${R(x)} ${v.toFixed(1)}`).join(", 
           /* @__PURE__ */ e("th", { children: "Split by agent" })
         ] }) }),
         /* @__PURE__ */ r("tbody", { children: [
-          i.map((l) => /* @__PURE__ */ r("tr", { style: { cursor: "pointer" }, onClick: () => a(l.issue), children: [
+          n.map((d) => /* @__PURE__ */ r("tr", { style: { cursor: "pointer" }, onClick: () => s(d.issue), children: [
             /* @__PURE__ */ r("td", { children: [
               /* @__PURE__ */ r("span", { className: "sf-mono", style: { color: "var(--muted)" }, children: [
                 "#",
-                l.issue
+                d.issue
               ] }),
               " ",
-              l.title.length > 48 ? l.title.slice(0, 48) + "…" : l.title
+              d.title.length > 48 ? d.title.slice(0, 48) + "…" : d.title
             ] }),
             /* @__PURE__ */ e("td", { children: /* @__PURE__ */ r("div", { className: "sf-row", children: [
-              /* @__PURE__ */ e("div", { className: "sf-bar", style: { flex: 1, marginTop: 0 }, children: /* @__PURE__ */ e("i", { style: { width: `${Math.round(100 * l.credits / c)}%`, background: "var(--accent)" } }) }),
-              /* @__PURE__ */ e("b", { style: { minWidth: 44, textAlign: "right" }, children: _(l.credits) })
+              /* @__PURE__ */ e("div", { className: "sf-bar", style: { flex: 1, marginTop: 0 }, children: /* @__PURE__ */ e("i", { style: { width: `${Math.round(100 * d.credits / h)}%`, background: "var(--accent)" } }) }),
+              /* @__PURE__ */ e("b", { style: { minWidth: 44, textAlign: "right" }, children: M(d.credits) })
             ] }) }),
-            /* @__PURE__ */ e("td", { children: l.hops }),
-            /* @__PURE__ */ e("td", { children: l.rounds }),
-            /* @__PURE__ */ e("td", { children: /* @__PURE__ */ e(A, { tone: J[l.stage] ?? "var(--muted)", children: l.stage }) }),
-            /* @__PURE__ */ e("td", { style: { minWidth: 140 }, children: /* @__PURE__ */ e(Q, { parts: l.by_agent, total: l.credits }) })
-          ] }, l.issue)),
-          i.length === 0 && /* @__PURE__ */ e("tr", { children: /* @__PURE__ */ e("td", { colSpan: 6, className: "sf-empty", children: "No issue on this board has an agent run recorded on this gateway." }) })
+            /* @__PURE__ */ e("td", { children: d.hops }),
+            /* @__PURE__ */ e("td", { children: d.rounds }),
+            /* @__PURE__ */ e("td", { children: /* @__PURE__ */ e(C, { tone: Y[d.stage] ?? "var(--muted)", children: d.stage }) }),
+            /* @__PURE__ */ e("td", { style: { minWidth: 140 }, children: /* @__PURE__ */ e(te, { parts: d.by_agent, total: d.credits }) })
+          ] }, d.issue)),
+          n.length === 0 && /* @__PURE__ */ e("tr", { children: /* @__PURE__ */ e("td", { colSpan: 6, className: "sf-empty", children: "No issue on this board has an agent run recorded on this gateway." }) })
         ] })
       ] })
     ] }),
-    /* @__PURE__ */ r(C, { children: [
-      /* @__PURE__ */ e(z, { children: "By model" }),
+    /* @__PURE__ */ r(T, { children: [
+      /* @__PURE__ */ e(R, { children: "By model" }),
       /* @__PURE__ */ r("table", { className: "sf-table", style: { marginTop: 8 }, children: [
         /* @__PURE__ */ e("thead", { children: /* @__PURE__ */ r("tr", { children: [
           /* @__PURE__ */ e("th", { children: "Model" }),
@@ -890,14 +890,14 @@ ${Object.entries(l.by_agent).map(([x, v]) => `${R(x)} ${v.toFixed(1)}`).join(", 
           /* @__PURE__ */ e("th", { children: "Model calls" }),
           /* @__PURE__ */ e("th", { children: "Avg context" })
         ] }) }),
-        /* @__PURE__ */ e("tbody", { children: t.per_model.map((l) => /* @__PURE__ */ r("tr", { children: [
-          /* @__PURE__ */ e("td", { className: "sf-mono", children: l.model }),
-          /* @__PURE__ */ e("td", { children: l.runs }),
-          /* @__PURE__ */ e("td", { children: _(l.credits) }),
-          /* @__PURE__ */ e("td", { children: _(l.avg_credits, 2) }),
-          /* @__PURE__ */ e("td", { children: Se(l.model_calls) }),
-          /* @__PURE__ */ e("td", { children: l.avg_context_chars != null ? `${Math.round(l.avg_context_chars / 1e3)}k chars` : "–" })
-        ] }, l.model)) })
+        /* @__PURE__ */ e("tbody", { children: t.per_model.map((d) => /* @__PURE__ */ r("tr", { children: [
+          /* @__PURE__ */ e("td", { className: "sf-mono", children: d.model }),
+          /* @__PURE__ */ e("td", { children: d.runs }),
+          /* @__PURE__ */ e("td", { children: M(d.credits) }),
+          /* @__PURE__ */ e("td", { children: M(d.avg_credits, 2) }),
+          /* @__PURE__ */ e("td", { children: Te(d.model_calls) }),
+          /* @__PURE__ */ e("td", { children: d.avg_context_chars != null ? `${Math.round(d.avg_context_chars / 1e3)}k chars` : "–" })
+        ] }, d.model)) })
       ] }),
       t.per_model.length === 1 && t.per_model[0].model === "auto" && /* @__PURE__ */ r("div", { style: { fontSize: 12, color: "var(--muted)", marginTop: 8 }, children: [
         "Every template runs on ",
@@ -907,26 +907,26 @@ ${Object.entries(l.by_agent).map(([x, v]) => `${R(x)} ${v.toFixed(1)}`).join(", 
     ] })
   ] });
 }
-function E({ ok: t, unknown: a }) {
-  return /* @__PURE__ */ e("span", { className: "sf-dot", style: { background: a ? "var(--muted)" : t ? "var(--ok)" : "var(--danger)", width: 10, height: 10 } });
+function I({ ok: t, unknown: s }) {
+  return /* @__PURE__ */ e("span", { className: "sf-dot", style: { background: s ? "var(--muted)" : t ? "var(--ok)" : "var(--danger)", width: 10, height: 10 } });
 }
-function Te({ infra: t }) {
+function Ee({ infra: t }) {
   return /* @__PURE__ */ r("div", { className: "sf-grid", children: [
-    /* @__PURE__ */ r(C, { children: [
-      /* @__PURE__ */ e(z, { children: "Health" }),
+    /* @__PURE__ */ r(T, { children: [
+      /* @__PURE__ */ e(R, { children: "Health" }),
       /* @__PURE__ */ r("dl", { className: "sf-kv", style: { gridTemplateColumns: "auto 1fr" }, children: [
-        /* @__PURE__ */ e("dt", { children: /* @__PURE__ */ e(E, { ok: t.runner_ok }) }),
+        /* @__PURE__ */ e("dt", { children: /* @__PURE__ */ e(I, { ok: t.runner_ok }) }),
         /* @__PURE__ */ r("dd", { children: [
           "Actions runner ",
           t.runner_ok ? "online" : "offline",
-          t.runners.map((a) => ` · ${a.name}${a.busy ? " (busy)" : ""}`)
+          t.runners.map((s) => ` · ${s.name}${s.busy ? " (busy)" : ""}`)
         ] }),
-        /* @__PURE__ */ e("dt", { children: /* @__PURE__ */ e(E, { ok: !!t.webhooks_enabled, unknown: t.webhooks_enabled == null }) }),
+        /* @__PURE__ */ e("dt", { children: /* @__PURE__ */ e(I, { ok: !!t.webhooks_enabled, unknown: t.webhooks_enabled == null }) }),
         /* @__PURE__ */ r("dd", { children: [
           "Inbound webhooks ",
           t.webhooks_enabled == null ? "unknown (switch not readable here)" : t.webhooks_enabled ? "enabled" : "DISABLED"
         ] }),
-        /* @__PURE__ */ e("dt", { children: /* @__PURE__ */ e(E, { ok: t.templates_ok }) }),
+        /* @__PURE__ */ e("dt", { children: /* @__PURE__ */ e(I, { ok: t.templates_ok }) }),
         /* @__PURE__ */ r("dd", { children: [
           "Agent templates ",
           Object.values(t.templates).filter(Boolean).length,
@@ -934,151 +934,416 @@ function Te({ infra: t }) {
           Object.keys(t.templates).length,
           " installed on this gateway"
         ] }),
-        /* @__PURE__ */ e("dt", { children: /* @__PURE__ */ e(E, { ok: t.workflow_failures_recent === 0 }) }),
+        /* @__PURE__ */ e("dt", { children: /* @__PURE__ */ e(I, { ok: t.workflow_failures_recent === 0 }) }),
         /* @__PURE__ */ r("dd", { children: [
           t.workflow_failures_recent,
           " failed workflow runs in the last 30 · last event ",
-          I(t.workflow_last_at)
+          L(t.workflow_last_at)
         ] }),
-        /* @__PURE__ */ e("dt", { children: /* @__PURE__ */ e(me, { size: 12 }) }),
+        /* @__PURE__ */ e("dt", { children: /* @__PURE__ */ e(ve, { size: 12 }) }),
         /* @__PURE__ */ r("dd", { children: [
           "Gateway host ",
           /* @__PURE__ */ e("span", { className: "sf-mono", children: t.gateway_host })
         ] })
       ] }),
-      t.errors.length > 0 && /* @__PURE__ */ e("div", { className: "sf-warnbox", style: { marginTop: 12 }, children: t.errors.map((a, n) => /* @__PURE__ */ e("div", { children: a }, n)) })
+      t.errors.length > 0 && /* @__PURE__ */ e("div", { className: "sf-warnbox", style: { marginTop: 12 }, children: t.errors.map((s, i) => /* @__PURE__ */ e("div", { children: s }, i)) })
     ] }),
-    /* @__PURE__ */ r(C, { children: [
-      /* @__PURE__ */ e(z, { children: "Webhook sources" }),
+    /* @__PURE__ */ r(T, { children: [
+      /* @__PURE__ */ e(R, { children: "Webhook sources" }),
       !t.sources_readable && /* @__PURE__ */ e("div", { className: "sf-empty", children: "Source list not readable from the backend on this host. Check Settings → Webhooks." }),
-      t.sources.map((a) => /* @__PURE__ */ r("div", { className: "sf-row", style: { padding: "6px 0", borderBottom: "1px solid var(--border)", fontSize: 12.5 }, children: [
-        /* @__PURE__ */ e(E, { ok: a.enabled }),
-        /* @__PURE__ */ e("span", { style: { flex: 1 }, children: a.label || a.id }),
-        /* @__PURE__ */ e("span", { className: "sf-mono", style: { color: "var(--muted)" }, children: a.agent }),
-        a.signed && /* @__PURE__ */ e("span", { className: "sf-chip", children: "signed" }),
-        /* @__PURE__ */ e("span", { style: { color: "var(--muted)" }, children: I(a.last_used_at) })
-      ] }, a.id))
+      t.sources.map((s) => /* @__PURE__ */ r("div", { className: "sf-row", style: { padding: "6px 0", borderBottom: "1px solid var(--border)", fontSize: 12.5 }, children: [
+        /* @__PURE__ */ e(I, { ok: s.enabled }),
+        /* @__PURE__ */ e("span", { style: { flex: 1 }, children: s.label || s.id }),
+        /* @__PURE__ */ e("span", { className: "sf-mono", style: { color: "var(--muted)" }, children: s.agent }),
+        s.signed && /* @__PURE__ */ e("span", { className: "sf-chip", children: "signed" }),
+        /* @__PURE__ */ e("span", { style: { color: "var(--muted)" }, children: L(s.last_used_at) })
+      ] }, s.id))
     ] }),
-    /* @__PURE__ */ r(C, { children: [
-      /* @__PURE__ */ e(z, { children: "Templates" }),
-      Object.entries(t.templates).map(([a, n]) => /* @__PURE__ */ r("div", { className: "sf-row", style: { padding: "6px 0", borderBottom: "1px solid var(--border)", fontSize: 12.5 }, children: [
-        /* @__PURE__ */ e(E, { ok: n }),
+    /* @__PURE__ */ r(T, { children: [
+      /* @__PURE__ */ e(R, { children: "Templates" }),
+      Object.entries(t.templates).map(([s, i]) => /* @__PURE__ */ r("div", { className: "sf-row", style: { padding: "6px 0", borderBottom: "1px solid var(--border)", fontSize: 12.5 }, children: [
+        /* @__PURE__ */ e(I, { ok: i }),
         /* @__PURE__ */ r("span", { className: "sf-mono", children: [
-          a,
+          s,
           ".json"
         ] }),
-        /* @__PURE__ */ e("span", { style: { marginLeft: "auto", color: "var(--muted)" }, children: n ? "~/.kiro/agents" : "run scripts/install-agent.sh" })
-      ] }, a))
+        /* @__PURE__ */ e("span", { style: { marginLeft: "auto", color: "var(--muted)" }, children: i ? "~/.kiro/agents" : "run scripts/install-agent.sh" })
+      ] }, s))
     ] }),
-    /* @__PURE__ */ r(C, { children: [
-      /* @__PURE__ */ e(z, { children: "Recent workflow runs" }),
-      t.workflow_recent.map((a) => /* @__PURE__ */ r("div", { className: "sf-row", style: { padding: "6px 0", borderBottom: "1px solid var(--border)", fontSize: 12.5 }, children: [
-        /* @__PURE__ */ e(E, { ok: a.conclusion === "success", unknown: !a.conclusion }),
-        /* @__PURE__ */ e("a", { className: "sf-link", href: a.url, target: "_blank", rel: "noreferrer", style: { flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }, children: a.title || a.name }),
-        /* @__PURE__ */ e("span", { className: "sf-mono", style: { color: "var(--muted)" }, children: a.event }),
-        /* @__PURE__ */ e("span", { style: { color: "var(--muted)" }, children: I(a.created_at) })
-      ] }, a.id))
+    /* @__PURE__ */ r(T, { children: [
+      /* @__PURE__ */ e(R, { children: "Recent workflow runs" }),
+      t.workflow_recent.map((s) => /* @__PURE__ */ r("div", { className: "sf-row", style: { padding: "6px 0", borderBottom: "1px solid var(--border)", fontSize: 12.5 }, children: [
+        /* @__PURE__ */ e(I, { ok: s.conclusion === "success", unknown: !s.conclusion }),
+        /* @__PURE__ */ e("a", { className: "sf-link", href: s.url, target: "_blank", rel: "noreferrer", style: { flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }, children: s.title || s.name }),
+        /* @__PURE__ */ e("span", { className: "sf-mono", style: { color: "var(--muted)" }, children: s.event }),
+        /* @__PURE__ */ e("span", { style: { color: "var(--muted)" }, children: L(s.created_at) })
+      ] }, s.id))
     ] })
   ] });
 }
-function Le() {
-  var L;
-  const { state: t, error: a, loading: n, reload: h, api: c, showAll: s, setShowAll: g } = xe(), [i, p] = k(null), f = (b) => {
-    if (t != null && t.board.some((B) => B.issue === b)) {
-      M(b);
+const q = { pass: "var(--ok)", warn: "var(--warn)", fail: "var(--danger)", info: "var(--info)", "n/a": "var(--muted)", high: "var(--danger)", medium: "var(--warn)", low: "var(--info)" }, ce = (t) => t == null ? "var(--muted)" : t >= 80 ? "var(--ok)" : t >= 50 ? "var(--warn)" : "var(--danger)", O = (t) => t === "collecting" || t === "judging";
+function Be({ state: t, api: s }) {
+  const [i, o] = y([]), [h, l] = y(""), [m, n] = y(""), [c, u] = y(null), [g, f] = y(!1), [d, w] = y(null), v = ie(async () => {
+    try {
+      const a = await s.get(`${W}/evals`);
+      o(a.evals || []), l(a.judge_problem || "");
+    } catch (a) {
+      u(a instanceof Error ? a.message : String(a));
+    }
+  }, [s]), _ = i.some((a) => O(a.state));
+  D(() => {
+    v();
+    const a = window.setInterval(() => void v(), _ ? 4e3 : 2e4);
+    return () => window.clearInterval(a);
+  }, [v, _]);
+  const z = t.board.filter((a) => a.pr).map((a) => a.pr).filter((a, b, k) => k.findIndex((B) => B.number === a.number) === b), p = async () => {
+    const a = parseInt(m, 10);
+    if (!a) {
+      u("Pick a pull request first");
       return;
     }
-    p(b), g(!0);
+    f(!0), u(null);
+    try {
+      const b = await s.post(`${W}/evals`, { pr: a, repo: t.repo });
+      b.error && u(b.error), await v();
+    } catch (b) {
+      u(b instanceof Error ? b.message : String(b));
+    } finally {
+      f(!1);
+    }
   };
-  H(() => {
-    i != null && (t != null && t.board.some((b) => b.issue === i)) && (M(i), p(null));
-  }, [i, t]);
-  const [u, m] = k("board"), [l, x] = k(null), v = async (b) => {
-    if (!(!t || b === t.repo)) {
-      x(b);
+  return /* @__PURE__ */ r($, { children: [
+    /* @__PURE__ */ e("div", { style: { marginBottom: 14 }, children: /* @__PURE__ */ r(T, { children: [
+      /* @__PURE__ */ e(R, { children: "Evaluate a delivery PR end to end" }),
+      /* @__PURE__ */ e("div", { style: { fontSize: 12.5, color: "var(--muted)", margin: "4px 0 10px" }, children: "A script joins every agent run with the GitHub record and checks the facts. Then a read-only Opus evaluator scores each agent and suggests one fix per problem. Nothing is changed for you." }),
+      /* @__PURE__ */ r("div", { className: "sf-row", style: { gap: 8, flexWrap: "wrap" }, children: [
+        /* @__PURE__ */ r("select", { "aria-label": "Pull request", value: m, onChange: (a) => n(a.target.value), style: { background: "var(--bg-elevated)", color: "var(--text)", border: "1px solid var(--border)", borderRadius: 6, padding: "5px 8px", font: "inherit", minWidth: 280 }, children: [
+          /* @__PURE__ */ e("option", { value: "", children: "Pick a PR…" }),
+          z.map((a) => /* @__PURE__ */ r("option", { value: a.number, children: [
+            "#",
+            a.number,
+            " ",
+            a.title.slice(0, 60)
+          ] }, a.number))
+        ] }),
+        /* @__PURE__ */ e("input", { "aria-label": "PR number", placeholder: "or PR #", value: m, onChange: (a) => n(a.target.value.replace(/\D/g, "")), style: { width: 90, background: "var(--card)", color: "var(--text)", border: "1px solid var(--border)", borderRadius: 6, padding: "5px 8px", font: "inherit" } }),
+        /* @__PURE__ */ r("button", { className: "sf-btn", disabled: g || _, onClick: () => void p(), style: { borderColor: "var(--accent)", color: "var(--accent)" }, children: [
+          /* @__PURE__ */ e(U, { size: 13 }),
+          " ",
+          _ ? "Eval running…" : g ? "Starting…" : "Run eval"
+        ] })
+      ] }),
+      h && /* @__PURE__ */ r("div", { className: "sf-warnbox", style: { marginTop: 10, marginBottom: 0 }, children: [
+        /* @__PURE__ */ e(Q, { size: 13, style: { verticalAlign: -2 } }),
+        " Script checks will run, but the evaluator cannot start: ",
+        h,
+        "."
+      ] }),
+      c && /* @__PURE__ */ e("div", { className: "sf-warnbox", style: { marginTop: 10, marginBottom: 0 }, children: c })
+    ] }) }),
+    i.length === 0 ? /* @__PURE__ */ e("div", { className: "sf-empty", children: "No evals yet." }) : /* @__PURE__ */ r("table", { className: "sf-table", children: [
+      /* @__PURE__ */ e("thead", { children: /* @__PURE__ */ r("tr", { children: [
+        /* @__PURE__ */ e("th", { children: "PR" }),
+        /* @__PURE__ */ e("th", { children: "Started" }),
+        /* @__PURE__ */ e("th", { children: "State" }),
+        /* @__PURE__ */ e("th", { children: "Score" }),
+        /* @__PURE__ */ e("th", { children: "Runs" }),
+        /* @__PURE__ */ e("th", { children: "Pipeline credits" }),
+        /* @__PURE__ */ e("th", { children: "Waits" }),
+        /* @__PURE__ */ e("th", { children: "Checks" }),
+        /* @__PURE__ */ e("th", { children: "Eval credits" })
+      ] }) }),
+      /* @__PURE__ */ e("tbody", { children: i.map((a) => {
+        var b;
+        return /* @__PURE__ */ r("tr", { onClick: () => w(a.id), style: { cursor: "pointer" }, children: [
+          /* @__PURE__ */ r("td", { className: "sf-mono", children: [
+            "#",
+            a.pr
+          ] }),
+          /* @__PURE__ */ e("td", { children: V(a.started_at) }),
+          /* @__PURE__ */ e("td", { children: /* @__PURE__ */ r(C, { tone: a.state === "done" ? "var(--ok)" : O(a.state) ? "var(--accent)" : a.state === "collected" ? "var(--warn)" : "var(--danger)", children: [
+            O(a.state) && /* @__PURE__ */ e("span", { className: "sf-dot sf-pulse", style: { background: "var(--accent)", width: 7, height: 7 } }),
+            a.state
+          ] }) }),
+          /* @__PURE__ */ r("td", { children: [
+            a.score != null ? /* @__PURE__ */ e("b", { style: { color: ce(a.score) }, children: a.score }) : "–",
+            " ",
+            a.verdict && /* @__PURE__ */ e("span", { style: { color: "var(--muted)", fontSize: 11 }, children: a.verdict })
+          ] }),
+          /* @__PURE__ */ e("td", { children: ((b = a.numbers) == null ? void 0 : b.runs) ?? "–" }),
+          /* @__PURE__ */ e("td", { children: a.numbers ? a.numbers.credits.toFixed(1) : "–" }),
+          /* @__PURE__ */ e("td", { children: a.numbers ? S(a.numbers.wait_s * 1e3) : "–" }),
+          /* @__PURE__ */ e("td", { children: a.numbers ? /* @__PURE__ */ r($, { children: [
+            /* @__PURE__ */ r("span", { style: { color: "var(--danger)" }, children: [
+              a.numbers.fails,
+              " fail"
+            ] }),
+            " · ",
+            /* @__PURE__ */ r("span", { style: { color: "var(--warn)" }, children: [
+              a.numbers.warns,
+              " warn"
+            ] })
+          ] }) : "–" }),
+          /* @__PURE__ */ e("td", { children: a.credits != null ? Number(a.credits).toFixed(1) : "–" })
+        ] }, a.id);
+      }) })
+    ] }),
+    d && /* @__PURE__ */ e(Fe, { id: d, api: s, onClose: () => w(null) })
+  ] });
+}
+function Fe({ id: t, api: s, onClose: i }) {
+  const [o, h] = y(null);
+  D(() => {
+    let n = !1;
+    const c = async () => {
       try {
-        await c.post(`${P}/config`, { repo: b }), await h();
+        const u = await s.get(`${W}/evals/${encodeURIComponent(t)}`);
+        n || h(u), !n && O(u.state) && window.setTimeout(() => void c(), 4e3);
+      } catch {
+      }
+    };
+    return c(), () => {
+      n = !0;
+    };
+  }, [s, t]);
+  const l = o == null ? void 0 : o.report, m = o == null ? void 0 : o.numbers;
+  return /* @__PURE__ */ e(Z, { wide: !0, title: /* @__PURE__ */ r($, { children: [
+    "Eval · PR #",
+    (o == null ? void 0 : o.pr) ?? "",
+    " ",
+    (l == null ? void 0 : l.overall.score) != null && /* @__PURE__ */ r("span", { style: { color: ce(l.overall.score), marginLeft: 8 }, children: [
+      l.overall.score,
+      "/100 ",
+      l.overall.verdict
+    ] })
+  ] }), sub: o ? `${o.repo} · ${o.state}${o.error ? ` · ${o.error}` : ""}` : "Loading…", onClose: i, children: o ? /* @__PURE__ */ r($, { children: [
+    m && /* @__PURE__ */ r("div", { className: "sf-tr-sum", children: [
+      /* @__PURE__ */ r("span", { children: [
+        /* @__PURE__ */ e("b", { children: m.runs }),
+        "runs"
+      ] }),
+      /* @__PURE__ */ r("span", { children: [
+        /* @__PURE__ */ e("b", { children: m.credits.toFixed(1) }),
+        "credits"
+      ] }),
+      /* @__PURE__ */ r("span", { children: [
+        /* @__PURE__ */ e("b", { children: S(m.agent_ms) }),
+        "agent time"
+      ] }),
+      /* @__PURE__ */ r("span", { children: [
+        /* @__PURE__ */ e("b", { children: m.wall_s != null ? S(m.wall_s * 1e3) : "–" }),
+        "wall clock"
+      ] }),
+      /* @__PURE__ */ r("span", { children: [
+        /* @__PURE__ */ e("b", { children: S(m.wait_s * 1e3) }),
+        "waiting"
+      ] }),
+      /* @__PURE__ */ r("span", { children: [
+        /* @__PURE__ */ e("b", { children: m.rounds }),
+        "review rounds"
+      ] }),
+      /* @__PURE__ */ r("span", { children: [
+        /* @__PURE__ */ e("b", { children: m.refusals }),
+        "refused commands"
+      ] })
+    ] }),
+    O(o.state) && /* @__PURE__ */ r("div", { className: "sf-text", style: { marginBottom: 12 }, children: [
+      /* @__PURE__ */ e(re, { size: 13, className: "sf-pulse", style: { color: "var(--accent)", verticalAlign: -2 } }),
+      " ",
+      o.state === "collecting" ? "Collecting runs and GitHub record…" : "The evaluator is reading the trace…"
+    ] }),
+    l && /* @__PURE__ */ r($, { children: [
+      /* @__PURE__ */ e("div", { className: "sf-label", children: "Summary" }),
+      /* @__PURE__ */ e("div", { className: "sf-text", style: { marginBottom: 12 }, children: l.summary }),
+      /* @__PURE__ */ e("div", { className: "sf-label", children: "Findings and fixes" }),
+      l.findings.length === 0 && /* @__PURE__ */ e("div", { className: "sf-empty", children: "No findings." }),
+      l.findings.map((n) => /* @__PURE__ */ r("div", { className: "sf-tr-detail", style: { borderLeft: `4px solid ${q[n.severity] || "var(--border)"}` }, children: [
+        /* @__PURE__ */ r("div", { className: "sf-row", style: { marginBottom: 6, flexWrap: "wrap" }, children: [
+          /* @__PURE__ */ e("b", { className: "sf-mono", children: n.id }),
+          /* @__PURE__ */ e(C, { tone: q[n.severity] || "var(--muted)", children: n.severity }),
+          /* @__PURE__ */ e("span", { className: "sf-chip", children: n.agent }),
+          /* @__PURE__ */ e("span", { style: { color: "var(--text-strong)", fontWeight: 500 }, children: n.what })
+        ] }),
+        /* @__PURE__ */ r("div", { style: { fontSize: 12, color: "var(--muted)", marginBottom: 6 }, children: [
+          "Evidence: ",
+          n.evidence
+        ] }),
+        /* @__PURE__ */ r("div", { className: "sf-row", style: { fontSize: 12 }, children: [
+          /* @__PURE__ */ r("span", { className: "sf-chip", children: [
+            "fix: ",
+            n.fix.type
+          ] }),
+          n.fix.target && /* @__PURE__ */ e("span", { className: "sf-mono", children: n.fix.target })
+        ] }),
+        /* @__PURE__ */ e("div", { className: "sf-pre", children: n.fix.change })
+      ] }, n.id)),
+      l.human_steps.length > 0 && /* @__PURE__ */ r($, { children: [
+        /* @__PURE__ */ e("div", { className: "sf-label", style: { marginTop: 14 }, children: "For you to do" }),
+        /* @__PURE__ */ e("ol", { style: { margin: "6px 0 12px 18px", fontSize: 12.5 }, children: l.human_steps.map((n, c) => /* @__PURE__ */ e("li", { children: n }, c)) })
+      ] }),
+      /* @__PURE__ */ e("div", { className: "sf-label", style: { marginTop: 14 }, children: "Scores" }),
+      /* @__PURE__ */ r("table", { className: "sf-table", style: { marginBottom: 14 }, children: [
+        /* @__PURE__ */ e("thead", { children: /* @__PURE__ */ r("tr", { children: [
+          /* @__PURE__ */ e("th", { children: "Agent" }),
+          /* @__PURE__ */ e("th", { children: "Check" }),
+          /* @__PURE__ */ e("th", { children: "Result" }),
+          /* @__PURE__ */ e("th", { children: "Evidence" })
+        ] }) }),
+        /* @__PURE__ */ e("tbody", { children: l.scores.map((n, c) => /* @__PURE__ */ r("tr", { children: [
+          /* @__PURE__ */ e("td", { children: n.agent }),
+          /* @__PURE__ */ e("td", { children: n.check }),
+          /* @__PURE__ */ e("td", { children: /* @__PURE__ */ e(C, { tone: q[n.result] || "var(--muted)", children: n.result }) }),
+          /* @__PURE__ */ e("td", { style: { fontSize: 12, color: "var(--muted)" }, children: n.evidence })
+        ] }, c)) })
+      ] })
+    ] }),
+    o.hops && o.hops.length > 0 && /* @__PURE__ */ r($, { children: [
+      /* @__PURE__ */ e("div", { className: "sf-label", children: "Runs" }),
+      /* @__PURE__ */ r("table", { className: "sf-table", style: { marginBottom: 14 }, children: [
+        /* @__PURE__ */ e("thead", { children: /* @__PURE__ */ r("tr", { children: [
+          /* @__PURE__ */ e("th", { children: "#" }),
+          /* @__PURE__ */ e("th", { children: "Agent" }),
+          /* @__PURE__ */ e("th", { children: "Mode" }),
+          /* @__PURE__ */ e("th", { children: "Outcome" }),
+          /* @__PURE__ */ e("th", { children: "Duration" }),
+          /* @__PURE__ */ e("th", { children: "Credits" }),
+          /* @__PURE__ */ e("th", { children: "Tool calls" })
+        ] }) }),
+        /* @__PURE__ */ e("tbody", { children: o.hops.map((n) => {
+          var c;
+          return /* @__PURE__ */ r("tr", { children: [
+            /* @__PURE__ */ e("td", { children: n.n }),
+            /* @__PURE__ */ e("td", { children: A(n.agent || "") }),
+            /* @__PURE__ */ e("td", { className: "sf-mono", children: n.kind }),
+            /* @__PURE__ */ e("td", { children: /* @__PURE__ */ e(J, { o: n.outcome || "?" }) }),
+            /* @__PURE__ */ e("td", { children: S(n.duration_ms) }),
+            /* @__PURE__ */ e("td", { children: (c = n.credits) == null ? void 0 : c.toFixed(1) }),
+            /* @__PURE__ */ e("td", { children: n.tool_calls })
+          ] }, n.n);
+        }) })
+      ] })
+    ] }),
+    o.checks && /* @__PURE__ */ r($, { children: [
+      /* @__PURE__ */ e("div", { className: "sf-label", children: "Script checks" }),
+      o.checks.length === 0 && /* @__PURE__ */ e("div", { className: "sf-empty", children: "None." }),
+      o.checks.map((n, c) => /* @__PURE__ */ r("div", { className: "sf-step", children: [
+        /* @__PURE__ */ e(C, { tone: q[n.level] || "var(--muted)", children: n.level }),
+        /* @__PURE__ */ r("div", { style: { minWidth: 0 }, children: [
+          /* @__PURE__ */ r("div", { children: [
+            /* @__PURE__ */ e("b", { children: n.check }),
+            n.count && n.count > 1 ? ` ×${n.count}` : "",
+            " ",
+            /* @__PURE__ */ r("span", { style: { color: "var(--muted)" }, children: [
+              "· ",
+              A(n.agent),
+              n.run ? ` · run ${n.run}` : ""
+            ] })
+          ] }),
+          /* @__PURE__ */ e("div", { className: "sf-mono", children: n.evidence })
+        ] })
+      ] }, c))
+    ] })
+  ] }) : /* @__PURE__ */ e("div", { className: "sf-empty", children: "Loading…" }) });
+}
+function De() {
+  var B;
+  const { state: t, error: s, loading: i, reload: o, api: h, showAll: l, setShowAll: m } = ke(), [n, c] = y(null), u = (x) => {
+    if (t != null && t.board.some((P) => P.issue === x)) {
+      z(x);
+      return;
+    }
+    c(x), m(!0);
+  };
+  D(() => {
+    n != null && (t != null && t.board.some((x) => x.issue === n)) && (z(n), c(null));
+  }, [n, t]);
+  const [g, f] = y("board"), [d, w] = y(null), v = async (x) => {
+    if (!(!t || x === t.repo)) {
+      w(x);
+      try {
+        await h.post(`${W}/config`, { repo: x }), await o();
       } finally {
-        x(null);
+        w(null);
       }
     }
-  }, [$, M] = k(null), [o, d] = k(null), y = (t == null ? void 0 : t.board.find((b) => b.issue === $)) ?? null, N = o ? (t == null ? void 0 : t.runs.find((b) => b.id === o.id || b.session_key && b.session_key === o.session_key)) ?? o : null;
+  }, [_, z] = y(null), [p, a] = y(null), b = (t == null ? void 0 : t.board.find((x) => x.issue === _)) ?? null, k = p ? (t == null ? void 0 : t.runs.find((x) => x.id === p.id || x.session_key && x.session_key === p.session_key)) ?? p : null;
   return /* @__PURE__ */ r("div", { className: "sf-root", children: [
-    /* @__PURE__ */ e("style", { children: be }),
+    /* @__PURE__ */ e("style", { children: we }),
     /* @__PURE__ */ e(
-      de,
+      me,
       {
         title: "Software Factory",
-        subtitle: t ? `${t.repo} · ${t.stats.live_runs > 0 ? `${t.stats.live_runs} agent${t.stats.live_runs > 1 ? "s" : ""} running` : "idle"} · refreshed ${I(t.generated_at)}` : "Issue to merged PR, observed end to end"
+        subtitle: t ? `${t.repo} · ${t.stats.live_runs > 0 ? `${t.stats.live_runs} agent${t.stats.live_runs > 1 ? "s" : ""} running` : "idle"} · refreshed ${L(t.generated_at)}` : "Issue to merged PR, observed end to end"
       }
     ),
     /* @__PURE__ */ r("div", { className: "sf-body", children: [
-      a && /* @__PURE__ */ r("div", { className: "sf-warnbox", children: [
-        /* @__PURE__ */ e(Y, { size: 13, style: { verticalAlign: -2 } }),
+      s && /* @__PURE__ */ r("div", { className: "sf-warnbox", children: [
+        /* @__PURE__ */ e(Q, { size: 13, style: { verticalAlign: -2 } }),
         " ",
-        a
+        s
       ] }),
-      n && !t && /* @__PURE__ */ e("div", { className: "sf-empty", children: "Reading GitHub and the gateway…" }),
-      t && /* @__PURE__ */ r(F, { children: [
+      i && !t && /* @__PURE__ */ e("div", { className: "sf-empty", children: "Reading GitHub and the gateway…" }),
+      t && /* @__PURE__ */ r($, { children: [
         /* @__PURE__ */ r("div", { className: "sf-row", style: { gap: 8, marginBottom: 12 }, children: [
           /* @__PURE__ */ e("label", { htmlFor: "sf-repo", style: { color: "var(--muted)", fontSize: 12 }, children: "Repository" }),
           /* @__PURE__ */ e(
             "select",
             {
               id: "sf-repo",
-              value: l ?? t.repo,
-              disabled: !!l,
-              onChange: (b) => void v(b.target.value),
+              value: d ?? t.repo,
+              disabled: !!d,
+              onChange: (x) => void v(x.target.value),
               style: { background: "var(--bg-elevated)", color: "var(--text)", border: "1px solid var(--border)", borderRadius: 6, padding: "4px 8px", font: "inherit" },
-              children: (t.repos && t.repos.length ? t.repos : [t.repo]).map((b) => /* @__PURE__ */ e("option", { value: b, children: b }, b))
+              children: (t.repos && t.repos.length ? t.repos : [t.repo]).map((x) => /* @__PURE__ */ e("option", { value: x, children: x }, x))
             }
           ),
-          l && /* @__PURE__ */ r("span", { style: { color: "var(--muted)", fontSize: 12 }, children: [
+          d && /* @__PURE__ */ r("span", { style: { color: "var(--muted)", fontSize: 12 }, children: [
             "Loading ",
-            l,
+            d,
             "…"
           ] })
         ] }),
         /* @__PURE__ */ r("div", { className: "sf-stats", children: [
-          /* @__PURE__ */ e(w, { label: "In flight", value: String(t.stats.in_flight), accent: !0 }),
-          /* @__PURE__ */ e(w, { label: "Stuck (idle > 1h)", value: String(t.stats.stuck ?? 0) }),
-          /* @__PURE__ */ e(w, { label: "Ready to merge", value: String(t.stats.ready) }),
-          /* @__PURE__ */ e(w, { label: "Shipped", value: String(t.stats.shipped) }),
-          /* @__PURE__ */ e(w, { label: "Median agent time", value: t.stats.median_cycle_s != null ? T(t.stats.median_cycle_s * 1e3) : "–" }),
-          /* @__PURE__ */ e(w, { label: "Median merge wait", value: t.stats.median_merge_wait_s != null ? T(t.stats.median_merge_wait_s * 1e3) : "–" }),
-          /* @__PURE__ */ e(w, { label: "Review rounds / PR", value: t.stats.avg_rounds != null ? String(t.stats.avg_rounds) : "–" }),
-          /* @__PURE__ */ e(w, { label: `Gate pass (${t.stats.gate_results ?? 0})`, value: t.stats.pass_rate != null ? `${t.stats.pass_rate}%` : "–" }),
-          /* @__PURE__ */ e(w, { label: "Run success (7d)", value: t.stats.run_success_rate != null ? `${t.stats.run_success_rate}%` : "–" }),
-          /* @__PURE__ */ e(w, { label: "Credits (7d)", value: t.stats.credits_week.toFixed(1) }),
-          /* @__PURE__ */ e(w, { label: "Lessons", value: ((L = t.stats.learner) == null ? void 0 : L.lessons) != null ? String(t.stats.learner.lessons) : "–" })
+          /* @__PURE__ */ e(N, { label: "In flight", value: String(t.stats.in_flight), accent: !0 }),
+          /* @__PURE__ */ e(N, { label: "Stuck (idle > 1h)", value: String(t.stats.stuck ?? 0) }),
+          /* @__PURE__ */ e(N, { label: "Ready to merge", value: String(t.stats.ready) }),
+          /* @__PURE__ */ e(N, { label: "Shipped", value: String(t.stats.shipped) }),
+          /* @__PURE__ */ e(N, { label: "Median agent time", value: t.stats.median_cycle_s != null ? S(t.stats.median_cycle_s * 1e3) : "–" }),
+          /* @__PURE__ */ e(N, { label: "Median merge wait", value: t.stats.median_merge_wait_s != null ? S(t.stats.median_merge_wait_s * 1e3) : "–" }),
+          /* @__PURE__ */ e(N, { label: "Review rounds / PR", value: t.stats.avg_rounds != null ? String(t.stats.avg_rounds) : "–" }),
+          /* @__PURE__ */ e(N, { label: `Gate pass (${t.stats.gate_results ?? 0})`, value: t.stats.pass_rate != null ? `${t.stats.pass_rate}%` : "–" }),
+          /* @__PURE__ */ e(N, { label: "Run success (7d)", value: t.stats.run_success_rate != null ? `${t.stats.run_success_rate}%` : "–" }),
+          /* @__PURE__ */ e(N, { label: "Credits (7d)", value: t.stats.credits_week.toFixed(1) }),
+          /* @__PURE__ */ e(N, { label: "Lessons", value: ((B = t.stats.learner) == null ? void 0 : B.lessons) != null ? String(t.stats.learner.lessons) : "–" })
         ] }),
         /* @__PURE__ */ r("div", { className: "sf-row", style: { justifyContent: "space-between", flexWrap: "wrap" }, children: [
-          /* @__PURE__ */ e(ye, { value: u, onChange: m, items: [["board", "Board"], ["runs", "Agent runs"], ["agents", "Agents"], ["costs", "Costs"], ["infra", "Infrastructure"]] }),
+          /* @__PURE__ */ e(Ne, { value: g, onChange: f, items: [["board", "Board"], ["runs", "Agent runs"], ["agents", "Agents"], ["costs", "Costs"], ["evals", "Evals"], ["infra", "Infrastructure"]] }),
           /* @__PURE__ */ r("div", { className: "sf-row", style: { marginBottom: 16 }, children: [
-            /* @__PURE__ */ e("span", { className: "sf-row", style: { fontSize: 12, color: "var(--muted)" }, children: t.stats.live_runs > 0 ? /* @__PURE__ */ r(F, { children: [
-              /* @__PURE__ */ e(oe, { size: 13, className: "sf-pulse", style: { color: "var(--accent)" } }),
+            /* @__PURE__ */ e("span", { className: "sf-row", style: { fontSize: 12, color: "var(--muted)" }, children: t.stats.live_runs > 0 ? /* @__PURE__ */ r($, { children: [
+              /* @__PURE__ */ e(re, { size: 13, className: "sf-pulse", style: { color: "var(--accent)" } }),
               " live"
-            ] }) : /* @__PURE__ */ r(F, { children: [
-              /* @__PURE__ */ e(ce, { size: 13 }),
+            ] }) : /* @__PURE__ */ r($, { children: [
+              /* @__PURE__ */ e(ue, { size: 13 }),
               " polling"
             ] }) }),
-            /* @__PURE__ */ r("button", { className: "sf-btn", onClick: h, children: [
-              /* @__PURE__ */ e(pe, { size: 13 }),
+            /* @__PURE__ */ r("button", { className: "sf-btn", onClick: o, children: [
+              /* @__PURE__ */ e(fe, { size: 13 }),
               " Refresh"
             ] })
           ] })
         ] }),
-        u === "board" && /* @__PURE__ */ e(ke, { state: t, onOpen: (b) => M(b.issue), showAll: s, onToggleAll: g }),
-        u === "runs" && /* @__PURE__ */ e(_e, { runs: t.runs, onWatch: d }),
-        u === "agents" && /* @__PURE__ */ e(Ce, { state: t }),
-        u === "costs" && /* @__PURE__ */ e(Me, { costs: t.costs, onOpen: f }),
-        u === "infra" && /* @__PURE__ */ e(Te, { infra: t.infra })
+        g === "board" && /* @__PURE__ */ e($e, { state: t, onOpen: (x) => z(x.issue), showAll: l, onToggleAll: m }),
+        g === "runs" && /* @__PURE__ */ e(Ce, { runs: t.runs, onWatch: a }),
+        g === "agents" && /* @__PURE__ */ e(Re, { state: t }),
+        g === "costs" && /* @__PURE__ */ e(Ae, { costs: t.costs, onOpen: u }),
+        g === "evals" && /* @__PURE__ */ e(Be, { state: t, api: h }),
+        g === "infra" && /* @__PURE__ */ e(Ee, { infra: t.infra })
       ] })
     ] }),
-    y && !o && /* @__PURE__ */ e(Ne, { it: y, runs: t.runs, onClose: () => M(null), onWatch: d }),
-    N && /* @__PURE__ */ e(ze, { run: N, api: c, onClose: () => d(null) })
+    b && !p && /* @__PURE__ */ e(Se, { it: b, runs: t.runs, onClose: () => z(null), onWatch: a }),
+    k && /* @__PURE__ */ e(Me, { run: k, api: h, onClose: () => a(null) })
   ] });
 }
 export {
-  Le as default
+  De as default
 };

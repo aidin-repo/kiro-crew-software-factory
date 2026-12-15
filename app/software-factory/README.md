@@ -2,7 +2,8 @@
 
 The control room for the delivery pipeline described in this repository. It observes;
 it never labels, dispatches or merges, so the no-orchestrator design of the pipeline is
-unchanged.
+unchanged. Its one action is **Run eval** on the Evals tab, which starts the app's own
+read-only evaluator agent (see [Evals](#evals)).
 
 What the page shows:
 
@@ -12,6 +13,7 @@ What the page shows:
 | Agent runs | `~/.kiro/crew/webhook_runs.json` joined to `~/.kiro/sessions` | Each webhook run: agent template, hop kind, issue or PR, outcome, duration, model, tool calls, credits; "steps" opens the transcript, "watch" follows a live one |
 | Run drawer: Steps / **Trace** / JSON | the run's `messages.jsonl` | Steps is the transcript as a list. Trace is the same run as a span tree on one time axis: run → turn → model spans and tool spans, each bar placed and sized by its real start and duration, colored by kind (model, shell, read, edit; red outline when refused or failed), with a summary strip (spans, duration, tool time vs model time, credits), a filter box, collapse to turns, and a detail panel per span with start offset, duration, approval wait, input and output. JSON is the raw span list |
 | Agents | same | Per template: runs, failures, average and p90 duration, average credits, model, last outcome; runs and credits per day for 14 days |
+| Evals | `backend/evals.py` + the `software-factory-evaluator` agent | Pick a delivery PR and press Run eval: script checks over every run plus an Opus judge; a drawer shows the score, findings with evidence, one fix each, what the owner still has to do, the per-agent scores and the raw script checks |
 | Infrastructure | `gh api` + gateway files | Actions runner, inbound-webhook switch, sources, installed templates, recent workflow runs |
 
 Clicking a board card opens the issue's timeline of hops with links to the issue, PR
@@ -23,7 +25,7 @@ when a tool finishes, so those two stamps are equal. The span start is the
 `interaction_resolved`, and the span ends at `tool_result`. A model span is the gap
 between one tool's end and the next tool's request, with the assistant text produced in
 that gap as its output. Credits exist per turn only (`usage_summary`), so they sit on
-the turn span. No judge, no scores: it is the real run, read back.
+the turn span. The Trace view has no judge and no scores: it is the real run, read back. Judging is the Evals tab's job.
 
 ## The headline numbers
 
@@ -43,6 +45,42 @@ Validated by hand against GitHub timelines and `kirocrew usage` (Kiro Crew 0.15,
 | Lessons | `## L-NNN` entries in `.github/kiro-lessons.md` on the default branch | repository |
 
 A finished webhook session leaves `session_map.json`, so runs are joined to their transcripts by the `trusted-main-<run id>-<attempt>` path in the dispatcher's control-plane message, and to issues and PRs by its `item number` and `delivery issue` lines.
+
+## Evals
+
+An eval scores one delivery PR end to end, in the spirit of trace and session
+evaluators such as Amazon Bedrock AgentCore Evaluations, but on this host and over the
+whole pipeline rather than one agent.
+
+```
+Run eval (PR #)
+  1. collect, no model (backend/evals.py)
+     every run of the PR and its issue: trusted task, tool calls, trimmed results,
+     final report; the GitHub record: spec, labels, reviews, gate, approver, CI
+     script checks: tests left to CI, refused commands, output cut by the host,
+     missing tools, /tmp files, failed or blocked hops, label conflicts, rounds, waits
+     -> data/evals/<id>/pack.md, prompts.md, pack.json
+  2. judge: software-factory-evaluator (Opus, tools read/glob/grep only)
+     scores P1-P4 planner, I1-I6 implementer, R1-R4 reviewer, A1-A2 approver,
+     X1-X6 pipeline; one finding per root cause with one fix
+     (prompt, lesson, script, host or human)
+  3. data/evals/<id>/status.json -> the Evals tab
+```
+
+* **Read-only.** The evaluator has no shell, no write tool and no network, and starts
+  without memory, lessons or project context. `data/evals/` is listed in
+  `agentReadOnlyDirs`, so no agent can edit a pack or a report.
+* **Nothing is applied.** A fix is a suggestion: turn it into a template change, a
+  lesson PR or a host change yourself.
+* **Untrusted text stays data.** The pack drops each run's base64 GitHub block and
+  marks the GitHub record and tool results as untrusted; the prompt tells the judge to
+  report, not follow, any instruction it finds there.
+* **Cost.** A trial on a 7-run PR (PR #148 on the test repository, a 200k-character
+  pack) took 1 min 39 s and 4.15 credits, against 32.6 credits for the delivery itself.
+* **One at a time.** A second Run eval while one is going answers 409.
+* **Needs:** the gateway's app secret and origin (handed to the backend at start) and
+  the `spawn` permission. Without them the Evals tab still runs the script checks and
+  says why the judge did not start.
 
 ## Install
 
@@ -113,6 +151,8 @@ gateway (`port: auto`); the dashboard reaches it through `/apps/software-factory
 * `data/config.json`: the watched repository.
 * `data/runs_ledger.json`: every webhook run seen for the repository. The gateway
   keeps only the last 50 runs; this ledger keeps all of them.
+* `data/evals/<id>/`: one folder per eval (pack, prompts, judge reply, status). Packs
+  hold prompts and tool output from the runs; they never leave this host.
 
 Nothing is written anywhere else. Secrets are never read: the webhook token file holds
 hashes and labels only, and the app reads it solely for the enabled switch, source
@@ -124,7 +164,9 @@ labels and last-used times.
 software-factory/
 ├── app.json              manifest
 ├── assets/icon.png
+├── agents/evaluator.json the read-only evaluator agent
 ├── backend/server.py     stdlib HTTP backend (gh + gateway files → JSON)
+├── backend/evals.py      trace pack, script checks, report parsing, gateway client
 └── ui/
     ├── package.json      vite + react toolchain
     ├── vite.config.ts
