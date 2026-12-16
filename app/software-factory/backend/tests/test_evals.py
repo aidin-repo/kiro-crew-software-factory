@@ -320,3 +320,12 @@ def test_models_fall_back_when_the_gateway_list_is_refused(tmp_path):
     assert choices["source"] == "fallback" and "403" in choices["error"]
     assert choices["models"] == evals.FALLBACK_MODELS
     assert runner.valid_model("any-model-id")  # unverifiable: the gateway refuses an unknown id itself
+
+
+def test_gateway_models_reads_the_model_name_rows():
+    class Fixed(evals.Gateway):
+        def _call(self, method, path, body=None, retry=True):
+            return [{"model_name": "auto", "display_name": "Auto"}, {"model_name": "claude-opus-5.5"},
+                    {"model_name": "deepseek-3.2"}, {"model_name": "claude-opus-5.5"}, {"display_name": "no id"}]
+
+    assert Fixed({}).models() == ["auto", "claude-opus-5.5", "deepseek-3.2"]

@@ -642,7 +642,8 @@ class Gateway:
         rows = res if isinstance(res, list) else (res.get("models") or res.get("data") or []) if isinstance(res, dict) else []
         out = []
         for row in rows:
-            name = row.get("name") or row.get("id") if isinstance(row, dict) else row
+            # The gateway's rows read {"model_name", "display_name", "description"}.
+            name = (row.get("model_name") or row.get("name") or row.get("id") or row.get("modelId")) if isinstance(row, dict) else row
             if isinstance(name, str) and MODEL_RE.match(name) and name not in out:
                 out.append(name)
         return out
@@ -692,7 +693,8 @@ class Evals:
 
     def models(self) -> dict[str, Any]:
         """The evaluator's model choices: the gateway's list, else a fallback."""
-        if self._models and time.time() - self._models[0] < 600:
+        # A real list is kept 10 minutes; a fallback is retried after one.
+        if self._models and time.time() - self._models[0] < (600 if self._models[1]["source"] == "gateway" else 60):
             return self._models[1]
         try:
             names = self.gateway.models()
