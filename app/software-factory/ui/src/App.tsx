@@ -919,6 +919,15 @@ const errText = (e: unknown) => (e instanceof Error ? e.message : String(e))
 const SELECT_STYLE: React.CSSProperties = { background: 'var(--bg-elevated)', color: 'var(--text)', border: '1px solid var(--border)', borderRadius: 6, padding: '5px 8px', font: 'inherit' }
 const INPUT_STYLE: React.CSSProperties = { background: 'var(--card)', color: 'var(--text)', border: '1px solid var(--border)', borderRadius: 6, padding: '5px 8px', font: 'inherit' }
 const EFFORTS = ['', 'low', 'medium', 'high', 'xhigh', 'max']
+const FIX_HINT: Record<string, string> = {
+  prompt: 'Prompt change: edit the agent template, then run install-agent.sh',
+  host: 'Host change: do this on the machine yourself',
+  script: 'Script change: edit the dispatcher, gate or workflow',
+  human: 'A step for you',
+}
+const lessonDone = (d: Record<string, unknown>) => (d.added_to
+  ? `Added ${d.action} ${d.lesson} to the pending lessons PR #${d.added_to}: ${d.url}`
+  : `Opened the pending lessons PR with ${d.action} ${d.lesson}: ${d.url}`)
 const pct = (v: number | null | undefined) => (v == null ? '–' : `${Math.round(v * 100)}%`)
 
 function ModelSelect({ id, value, onChange, models, allowDefault }: { id: string; value: string; onChange: (v: string) => void; models: Models | null; allowDefault?: boolean }) {
@@ -1184,7 +1193,7 @@ function LessonsView({ api }: { api: ReturnType<typeof useAppApi> }) {
     setWorking(id); setMsg(null)
     try {
       const d = (await api.post(`${API}/evals/lessons/retire`, { id, reason })) as Record<string, unknown>
-      setMsg(d.error ? `Not done: ${d.error}` : `Opened Remove ${d.lesson}: ${d.url}`)
+      setMsg(d.error ? `Not done: ${d.error}` : lessonDone(d))
       await load()
     } catch (e) { setMsg(`Not done: ${errText(e)}`) } finally { setWorking(null) }
   }
@@ -1336,15 +1345,17 @@ function EvalDrawer({ id, api, rows, onClose, onChanged }: { id: string; api: Re
                       <span style={{ color: 'var(--text-strong)', fontWeight: 500, flex: 1 }}>{f.what}</span>
                       {lp
                         ? <a className="sf-link" href={lp.url} target="_blank" rel="noreferrer">{lp.lesson} PR <ExternalLink size={12} /></a>
-                        : <button className="sf-btn" disabled={working === f.id} onClick={() => void act(f.id, '/lesson', { finding: f.id }, d => `Opened ${d.action} ${d.lesson} for ${d.role}: ${d.url}`)}>{working === f.id ? 'Checking…' : 'Propose as lesson PR'}</button>}
+                        : f.fix.type === 'lesson'
+                          ? <button className="sf-btn" disabled={working === f.id} onClick={() => void act(f.id, '/lesson', { finding: f.id }, lessonDone)}>{working === f.id ? 'Checking…' : 'Propose as lesson PR'}</button>
+                          : <span style={{ fontSize: 11.5, color: 'var(--muted)', maxWidth: 220 }}>{FIX_HINT[f.fix.type] ?? 'Apply this fix by hand'}</span>}
                     </div>
                     {similar?.finding === f.id && (
                       <div className="sf-warnbox" style={{ marginBottom: 8 }}>
                         Similar to <b>{similar.match.id}</b> {similar.match.title} ({similar.match.where}{similar.match.pr ? ` #${similar.match.pr}` : ''}, {Math.round(similar.match.score * 100)}% same words): {similar.match.rule}
                         <div className="sf-row" style={{ gap: 6, marginTop: 8 }}>
-                          {similar.match.where === 'in force' && <button className="sf-btn" disabled={!!working} onClick={() => void act(f.id, '/lesson', { finding: f.id, mode: 'update', target: similar.match.id }, d => `Opened Edit ${d.lesson}: ${d.url}`)}>Update {similar.match.id} instead</button>}
+                          {similar.match.where === 'in force' && <button className="sf-btn" disabled={!!working} onClick={() => void act(f.id, '/lesson', { finding: f.id, mode: 'update', target: similar.match.id }, lessonDone)}>Update {similar.match.id} instead</button>}
                           {similar.match.url && <a className="sf-link" href={similar.match.url} target="_blank" rel="noreferrer">Open PR #{similar.match.pr} <ExternalLink size={12} /></a>}
-                          <button className="sf-btn" disabled={!!working} onClick={() => void act(f.id, '/lesson', { finding: f.id, force: true }, d => `Opened ${d.action} ${d.lesson} for ${d.role}: ${d.url}`)}>Add as new anyway</button>
+                          <button className="sf-btn" disabled={!!working} onClick={() => void act(f.id, '/lesson', { finding: f.id, force: true }, lessonDone)}>Add as new anyway</button>
                           <button className="sf-btn" onClick={() => setSimilar(null)}>Skip</button>
                         </div>
                       </div>

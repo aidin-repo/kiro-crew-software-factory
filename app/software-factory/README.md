@@ -102,6 +102,7 @@ Run eval (PR #)
 
 **Keeping the lessons file small.** Every lesson is added to the prompt of each role it names, so the file costs credits on every run. Four guards:
 
+0. **One pending PR.** Every lesson change from the Evals tab (add, edit, retire) goes into one open `kiro/learn-eval-<time>` PR until you merge or close it, so merging can never drop a lesson another PR added. Ids are never reused, even after a lesson is removed. Only a finding whose fix type is `lesson` gets the button; `prompt`, `host`, `script` and `human` fixes say where to apply them instead.
 1. **Duplicate check.** Propose as lesson PR first compares the rule with every lesson in force and in open `kiro-learn` PRs (word overlap 35% or more). On a match it writes nothing and offers *Update L-NNN instead*, the open PR, or *Add as new anyway*.
 2. **Narrowest role.** A lesson applies to the finding's own agent, not `all`, unless the rule really is for every agent.
 3. **Promote, then retire.** A lesson that keeps coming back belongs in the agent template (`templates/agent/delivery-*.json`). Add it there, run `scripts/install-agent.sh`, then press Retire.

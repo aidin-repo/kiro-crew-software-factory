@@ -287,12 +287,23 @@ def find_similar(rule: str, lessons: list[dict[str, Any]], open_prs: list[dict[s
     return best
 
 
-def next_lesson_id(existing: str, open_prs: list[dict[str, Any]]) -> str:
-    """After every id in force AND in open kiro-learn PRs, so two PRs never take the same id."""
-    ids = [int(x) for x in LESSON_ID_RE.findall(existing)]
+def next_lesson_id(existing: str, open_prs: list[dict[str, Any]], used: set[int] | None = None) -> str:
+    """After every id in force, in open kiro-learn PRs, and in ``used`` (ids any kiro-learn PR
+    ever named, merged or closed), so an id is never reused, even after its lesson was removed."""
+    ids = [int(x) for x in LESSON_ID_RE.findall(existing)] + list(used or ())
     for pr in open_prs:
         ids += [int(x) for x in re.findall(r"L-(\d{3})", (pr.get("body") or "") + " " + (pr.get("title") or ""))]
     return f"L-{(max(ids) + 1) if ids else 1:03d}"
+
+
+def short_title(text: str, limit: int = 60) -> str:
+    """The first clause of ``text``, cut at a word boundary, with no trailing ellipsis."""
+    s = re.sub(r"\s+", " ", text or "").strip()
+    s = re.split(r"(?<=[.;:!?])\s|\s[-–—]\s|,\s(?:so|which|and|but)\s", s, maxsplit=1)[0].rstrip(".;:!? ")
+    if len(s) <= limit:
+        return s
+    cut = s[:limit].rsplit(" ", 1)[0]
+    return cut.rstrip(",;: ")
 
 
 def _base(existing: str) -> str:
@@ -300,18 +311,20 @@ def _base(existing: str) -> str:
 
 
 def lesson_entry(finding: dict[str, Any], ev: dict[str, Any], existing: str, today: float | None = None,
-                 open_prs: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+                 open_prs: list[dict[str, Any]] | None = None, used: set[int] | None = None) -> dict[str, Any]:
     """A new lesson for ``finding`` appended after the lessons in ``existing``."""
     today = today or time.time()
     open_prs = open_prs or []
     ids = LESSON_ID_RE.findall(existing)
     if len(ids) >= MAX_LESSONS:
         return {"error": f"the lessons file already has {len(ids)} entries (limit {MAX_LESSONS}); retire one first"}
-    next_id = next_lesson_id(existing, open_prs)
+    next_id = next_lesson_id(existing, open_prs, used)
     fix = finding.get("fix") or {}
+    if (fix.get("type") or "lesson") != "lesson":
+        return {"error": f"this finding's fix is a {fix.get('type')} change, not a lesson: apply it where its target says"}
     role = lesson_role(finding.get("agent", ""), fix.get("role", ""))
     rule = _one_line(fix.get("change") or finding.get("what") or "", 600)
-    title = _one_line(finding.get("what") or rule, 70).rstrip(".")
+    title = short_title(finding.get("what") or rule)
     if not rule:
         return {"error": "the finding has no fix text to turn into a rule"}
     entry = "\n".join(line for line in [
@@ -427,77 +440,144 @@ def read_lessons(gh: Callable[[list[str]], str], repo: str) -> tuple[str, str, s
         raise
 
 
+PENDING_PREFIXES = ("kiro/learn-eval-", "kiro/learn-retire-")
+
+
+def used_lesson_ids(gh: Callable[[list[str]], str], repo: str) -> set[int]:
+    out = gh(["pr", "list", "--repo", repo, "--label", "kiro-learn", "--state", "all", "--limit", "100",
+              "--json", "title,body"])
+    ids: set[int] = set()
+    for pr in json.loads(out or "[]"):
+        ids |= {int(x) for x in re.findall(r"L-(\d{3})", (pr.get("title") or "") + " " + (pr.get("body") or ""))}
+    return ids
+
+
+def pending_pr(open_prs: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """The one open owner-side lessons PR (eval or retire), oldest first."""
+    mine = [p for p in open_prs if str(p.get("headRefName") or "").startswith(PENDING_PREFIXES)]
+    return sorted(mine, key=lambda p: p.get("number") or 0)[0] if mine else None
+
+
 def open_learn_prs(gh: Callable[[list[str]], str], repo: str) -> list[dict[str, Any]]:
     out = gh(["pr", "list", "--repo", repo, "--label", "kiro-learn", "--state", "open", "--limit", "20",
               "--json", "number,url,title,body,headRefName"])
     return json.loads(out or "[]")
 
 
-def _publish(gh: Callable[[list[str]], str], repo: str, base: str, file_sha: str | None, built: dict[str, Any],
-             branch: str, title: str, body: str) -> str:
+def _file_at(gh: Callable[[list[str]], str], repo: str, ref: str) -> tuple[str, str | None]:
+    try:
+        item = json.loads(gh(["api", f"repos/{repo}/contents/{LESSONS_PATH}?ref={ref}"]))
+        return base64.b64decode(item.get("content") or "").decode("utf-8", "replace"), item.get("sha")
+    except RuntimeError as exc:
+        if "404" in str(exc) or "Not Found" in str(exc):
+            return "", None
+        raise
+
+
+def _put(gh: Callable[[list[str]], str], repo: str, branch: str, text: str, sha: str | None, message: str) -> None:
+    put = ["api", "-X", "PUT", f"repos/{repo}/contents/{LESSONS_PATH}", "-f", f"message={message}",
+           "-f", "content=" + base64.b64encode(text.encode()).decode(), "-f", f"branch={branch}"]
+    if sha:
+        put += ["-f", f"sha={sha}"]
+    gh(put)
+
+
+CHANGE_RE = re.compile(r"^- \*\*(Add|Edit|Remove)\*\* `(L-\d{3})`.*$", re.M)
+
+
+def pending_body(changes: list[str], blocks: list[str]) -> str:
+    return ("Lesson changes proposed from the Software Factory Evals tab. Every change sits in this one PR, so "
+            "merging cannot drop a lesson another PR added. Merge to apply them to future runs; close to reject all; "
+            "or edit `.github/kiro-lessons.md` on this branch first.\n\n## Changes\n" + "\n".join(changes) +
+            "\n\n## Entries\n" + "\n\n".join("```markdown\n" + b + "\n```" for b in blocks))
+
+
+def _changes_of(body: str) -> tuple[list[str], list[str]]:
+    changes = CHANGE_RE.findall(body or "")
+    lines = [m.group(0) for m in CHANGE_RE.finditer(body or "")]
+    blocks = re.findall(r"```markdown\n(.*?)\n```", body or "", re.S)
+    return lines, blocks if changes else []
+
+
+def _pending_title(lines: list[str]) -> str:
+    ids = [CHANGE_RE.match(x).group(2) for x in lines if CHANGE_RE.match(x)]
+    acts = sorted({CHANGE_RE.match(x).group(1) for x in lines if CHANGE_RE.match(x)})
+    return f"kiro-learn: {'/'.join(acts)} {', '.join(ids)} from evals"[:120]
+
+
+def apply_pending(gh: Callable[[list[str]], str], repo: str, base: str, open_prs: list[dict[str, Any]],
+                  build: Callable[[str], dict[str, Any]], change_line: str, now: float) -> dict[str, Any]:
+    """Run ``build(current_text)`` on the pending PR's branch when one is open, else on a new
+    branch from the default branch, and keep that PR's change list and title current."""
+    pend = pending_pr(open_prs)
+    if pend:
+        branch = pend["headRefName"]
+        text, sha = _file_at(gh, repo, branch)
+    else:
+        branch = "kiro/learn-eval-" + time.strftime("%Y%m%d-%H%M%S", time.gmtime(now))
+        text, sha = _file_at(gh, repo, base)
+    built = build(text)
+    if built.get("error"):
+        return built
+    line = change_line.format(**built)
+    if pend:
+        lines, blocks = _changes_of(pend.get("body") or "")
+        lines, blocks = lines + [line], blocks + [built["entry"]]
+        _put(gh, repo, branch, built["text"], sha, f"kiro-learn: {built['action']} {built['id']}")
+        gh(["pr", "edit", str(pend["number"]), "--repo", repo, "--title", _pending_title(lines),
+            "--body", pending_body(lines, blocks)])
+        return {"url": pend.get("url"), "branch": branch, "lesson": built["id"], "role": built.get("role", ""),
+                "action": built["action"], "added_to": pend.get("number")}
     head_sha = json.loads(gh(["api", f"repos/{repo}/git/ref/heads/{base}"]))["object"]["sha"]
     gh(["api", "-X", "POST", f"repos/{repo}/git/refs", "-f", f"ref=refs/heads/{branch}", "-f", f"sha={head_sha}"])
-    put = ["api", "-X", "PUT", f"repos/{repo}/contents/{LESSONS_PATH}", "-f", f"message={title}",
-           "-f", "content=" + base64.b64encode(built["text"].encode()).decode(), "-f", f"branch={branch}"]
-    if file_sha:
-        put += ["-f", f"sha={file_sha}"]
-    gh(put)
-    url = gh(["pr", "create", "--repo", repo, "--base", base, "--head", branch, "--title", title, "--body", body])
-    url = url.strip().splitlines()[-1]
+    _put(gh, repo, branch, built["text"], sha, f"kiro-learn: {built['action']} {built['id']}")
+    url = gh(["pr", "create", "--repo", repo, "--base", base, "--head", branch, "--title", _pending_title([line]),
+              "--body", pending_body([line], [built["entry"]])]).strip().splitlines()[-1]
     try:
         gh(["pr", "edit", url, "--add-label", "kiro-learn"])
     except RuntimeError:
         pass  # the label is optional
-    return url
+    return {"url": url, "branch": branch, "lesson": built["id"], "role": built.get("role", ""), "action": built["action"]}
 
 
 def open_lesson_pr(gh: Callable[[list[str]], str], repo: str, ev: dict[str, Any], finding: dict[str, Any],
                    now: float | None = None, mode: str = "new", target: str = "", force: bool = False) -> dict[str, Any]:
-    """One kiro-learn PR for one finding: a new lesson, or an edit of lesson ``target``.
-
-    Before adding, it compares the rule with every lesson in force and in open kiro-learn
-    PRs; a close match comes back as ``similar`` (nothing written) unless ``force``."""
+    """Add one finding to the pending lessons PR (opening it when none is open): a new lesson,
+    or an edit of lesson ``target``. A rule close to a lesson in force or pending comes back
+    as ``similar`` with nothing written, unless ``force``."""
     now = now or time.time()
-    base, existing, file_sha = read_lessons(gh, repo)
+    info = json.loads(gh(["api", f"repos/{repo}"]))
+    base = info.get("default_branch") or "main"
     open_prs = open_learn_prs(gh, repo)
     fix = finding.get("fix") or {}
-    if mode == "update":
-        built = lesson_update(finding, ev, existing, target, now)
-    else:
-        if not force:
-            match = find_similar(fix.get("change") or finding.get("what") or "", parse_lessons(existing), open_prs)
-            if match:
-                return {"similar": match, "code": "similar"}
-        built = lesson_entry(finding, ev, existing, now, open_prs)
-    if built.get("error"):
-        return built
-    stamp = time.strftime("%Y%m%d-%H%M%S", time.gmtime(now))
-    branch = f"kiro/learn-eval-{ev.get('pr')}-{stamp}"
-    title = f"kiro-learn: {built['action']} {built['id']} from eval of #{ev.get('pr')}"
-    body = (
-        f"Proposed by the Software Factory eval of #{ev.get('pr')} (finding {finding.get('id')}, "
-        f"{finding.get('severity')}, model {ev.get('model')}).\n\n"
-        f"**{built['action']}** `{built['id']}` for **{built['role']}**. Merge to apply it to future runs; close to reject.\n\n"
-        "```markdown\n" + built["entry"] + "\n```"
-    )
-    url = _publish(gh, repo, base, file_sha, built, branch, title, body)
-    return {"url": url, "branch": branch, "lesson": built["id"], "role": built["role"], "action": built["action"]}
+    if (fix.get("type") or "lesson") != "lesson":
+        return {"error": f"this finding's fix is a {fix.get('type')} change, not a lesson: apply it where its target says"}
+    used = used_lesson_ids(gh, repo)
+    if mode != "update" and not force:
+        in_force, _ = _file_at(gh, repo, base)
+        match = find_similar(fix.get("change") or finding.get("what") or "", parse_lessons(in_force), open_prs)
+        if match:
+            return {"similar": match, "code": "similar"}
+
+    def build(text: str) -> dict[str, Any]:
+        if mode == "update":
+            return lesson_update(finding, ev, text, target, now)
+        return lesson_entry(finding, ev, text, now, open_prs, used)
+
+    line = "- **{action}** `{id}` for {role}: from the eval of #" + str(ev.get("pr")) + \
+        f" (finding {finding.get('id')}, {finding.get('severity')}, judge {ev.get('model')})"
+    return apply_pending(gh, repo, base, open_prs, build, line, now)
 
 
 def open_retire_pr(gh: Callable[[list[str]], str], repo: str, target: str, reason: str,
                    now: float | None = None) -> dict[str, Any]:
-    """A kiro-learn PR that removes lesson ``target`` (stale, or promoted into a prompt)."""
+    """Add the removal of lesson ``target`` to the pending lessons PR (opening it when none is open)."""
     now = now or time.time()
-    base, existing, file_sha = read_lessons(gh, repo)
-    built = lesson_remove(existing, target)
-    if built.get("error"):
-        return built
-    branch = f"kiro/learn-retire-{target.lower()}-{time.strftime('%Y%m%d-%H%M%S', time.gmtime(now))}"
-    title = f"kiro-learn: Remove {target}"
-    body = (f"**Remove** `{target}`. Reason: {_one_line(reason, 300) or 'retired by the owner'}.\n\n"
-            "```markdown\n" + built["entry"] + "\n```")
-    url = _publish(gh, repo, base, file_sha, built, branch, title, body)
-    return {"url": url, "branch": branch, "lesson": target, "action": "Remove"}
+    info = json.loads(gh(["api", f"repos/{repo}"]))
+    base = info.get("default_branch") or "main"
+    open_prs = open_learn_prs(gh, repo)
+    line = "- **{action}** `{id}`: " + (_one_line(reason, 200) or "retired by the owner")
+    return apply_pending(gh, repo, base, open_prs, lambda text: lesson_remove(text, target), line, now)
 
 
 # ---------------------------------------------------------------------------
