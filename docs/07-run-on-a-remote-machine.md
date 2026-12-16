@@ -144,7 +144,7 @@ The machine side is shared. Each repository adds only its GitHub side:
 | Labels and the 12 repository secrets | Per repository: `scripts/setup-github.sh` |
 | Workflow, dispatcher and gate | Per repository: `scripts/install-into-repo.sh`, then merge |
 | Self-hosted runner | Per repository: a repository runner serves only its own repository |
-| Software Factory app | Watches one repository |
+| Software Factory app | Watches one repository at a time (switch with its picker); evals, test set and auto-eval act on the watched one |
 
 For each new repository, from the factory folder:
 

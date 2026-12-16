@@ -77,6 +77,11 @@ Everything here happened while building the working setup: first the single-stag
 | `kirocrew app install` says "could not verify this process as the local owner" | Same cause: app installs are accepted only from the dashboard owner's own terminal | Run `scripts/install-app.sh` from your own terminal on the gateway host |
 | `install-app.sh` says the app "is already installed" | It does not install over itself | `kirocrew app uninstall software-factory` (keeps its data), then run the script again |
 | Software Factory installed and enabled, but not in the sidebar | The sidebar is read once at page load | Hard reload (Cmd+Shift+R / Ctrl+Shift+R). Then Apps → Library should read Enabled. Do **not** turn on "Trust every third-party app" to fix this; the script already trusted this one app |
+| Eval fails with `POST /api/spawn: HTTP 403 ... has not approved` | The app's new permissions are not approved yet | Apps → Library → Details on Software Factory → **Approve new permissions** |
+| Eval stuck in `judging`, `kirocrew spawn list` shows `waiting for spawn approval` | An app older than 0.8.1 started the evaluator without auto approval | Update the app, then press **Cancel** on the stuck eval and run it again |
+| Eval stuck after an app update, Run eval greyed out | Older than 0.8.2: the update restarted the backend mid-eval | Update the app; 0.8.2 and later resume or fail such an eval on start, and every running eval has **Cancel** |
+| Model picker shows only two models | Older than 0.9.1 could not read the gateway's `model_name` rows, or `/api/models` is not approved | Update the app and approve new permissions |
+| Eval says `no agent runs found for PR #N on this gateway` | The PR's runs happened before the gateway kept them, or on another gateway | Evaluate a newer PR |
 | Settings → Security shows "Trust every third-party app" **on** | Turned on while troubleshooting | Turn it off. The app stays enabled through its own `trusted` entry on the same page. On, it trusts every app you install later |
 
 ## What went wrong, in order

@@ -179,7 +179,11 @@ A dashboard page that shows every `kiro-*` issue as a card in its stage, each ho
 
 - [ ] Check **Settings → Security → Third-party apps**. `software-factory` should be listed as **trusted**. The switch **Trust every third-party app** should stay **off**: it trusts every app you install later, with your files, saved credentials and internet access, and skips the consent dialog. The install script never turns it on. If you turned it on while troubleshooting, turn it off; the app stays enabled through its own trust entry.
 
-Updating later: `kirocrew app uninstall software-factory` (keeps its data), then the install line again. Details: [`app/software-factory/README.md`](../app/software-factory/README.md).
+- [ ] Optional, for the **Evals** tab: open **Apps → Library → Details** on Software Factory and click **Approve new permissions**. This lets the app start its own read-only evaluator agent (`/api/spawn`) and read your model list (`/api/models`). Without it, Run eval stops at `HTTP 403`.
+
+- [ ] Optional: in **Evals → Settings**, set a test set (for example three past delivery PRs) and decide on auto-eval. Auto-eval is off by default because it spends credits on every merged PR; when on it stops for the day at the daily cap (30 credits by default).
+
+Updating later: `kirocrew app uninstall software-factory` (keeps its data), then the install line again. Or press **Update** on the app's page, or run `kirocrew app update software-factory --source ~/kiro-crew-software-factory/app/software-factory` from your own terminal. Details: [`app/software-factory/README.md`](../app/software-factory/README.md).
 
 ## 7c. Optional: the weekly learner
 
