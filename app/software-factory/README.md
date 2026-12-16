@@ -112,6 +112,8 @@ Run eval (PR #)
 | Settings: credit cap per eval | Stops an evaluator run that passes this many credits (default 15; checked while it runs, so it can overshoot by one poll) | — |
 | Settings: CloudWatch | After each finished eval, sends numbers only (score, credits, waits, rounds, refusals, findings by severity, pass rate per agent) as OTLP metrics `kiro_factory.eval.*` to the CloudWatch agent at `127.0.0.1:4318`. On by default; the result shows in the eval's header | metrics, no text |
 
+![Repeated problems: findings seen on two or more PRs, grouped by agent, fix type and target file, with the PRs and severities behind each](../../docs/images/app-repeated-problems.png)
+
 **Keeping the lessons file small.** Every lesson is added to the prompt of each role it names, so the file costs credits on every run. Four guards:
 
 0. **One pending PR.** Every lesson change from the Evals tab (add, edit, retire) goes into one open `kiro/learn-eval-<time>` PR until you merge or close it, so merging can never drop a lesson another PR added. Ids are never reused, even after a lesson is removed. Only a finding whose fix type is `lesson` gets the button; `prompt`, `host`, `script` and `human` fixes say where to apply them instead.
