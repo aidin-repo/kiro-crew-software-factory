@@ -5,7 +5,8 @@ their runner as an argument so tests never touch the network.
 * ``patterns``     findings and script checks that repeat across PRs (option 4)
 * ``trends``       score per PR over time, test-set runs, pass rate per agent (option 2)
 * ``compare``      two evals of one PR side by side: where the judges agree (option 5)
-* ``lesson_*``     a finding turned into a `.github/kiro-lessons.md` entry and PR (option 1)
+* ``lesson_*``     a finding turned into a lesson PR (new, or an edit of a similar one), a
+                   retire PR, and the lessons overview (count, age, overdue, seen again)
 * ``pr_comment``   the eval as a PR comment, numbers and findings only (option 8)
 * ``otlp_metrics`` the eval as OTLP metrics for the CloudWatch agent (option 7)
 * ``merged_to_eval`` which merged delivery PRs auto-eval should queue (option 3)
@@ -180,14 +181,29 @@ CREDENTIAL_RE = re.compile(r"kc_wh[ks]_|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_|A
 HIDDEN_RE = re.compile("<!--|[\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff]")
 URL_RE = re.compile(r"https?://[^\s)>\]`'\"]+")
 LESSON_ID_RE = re.compile(r"^##\s+L-(\d{3})\s", re.M)
+LESSON_HEAD_RE = re.compile(r"^##\s+(L-\d{3})\s+(.*?)\s*$")
+FIELD_RE = re.compile(r"^(Applies to|Rule|Why|Evidence|Watch|Added|Review by):\s*(.*?)\s*$")
+#: Word overlap at or above this counts as "the same lesson" (Jaccard on content words).
+SIMILAR_AT = 0.35
+STOPWORDS = frozenset("""a an and are as at be before but by call can do does each every for from has have if in
+into is it its never not of on once only or run same so than that the their them then there this to under use
+was when where which while with without you your""".split())
+HEADER = "# Kiro lessons\n\nThe owner approves every change to this file by merging a kiro-learn pull request."
 
 
-def lesson_role(agent: str) -> str:
+def lesson_role(agent: str, suggested: str = "") -> str:
+    """The narrowest role a lesson should apply to.
+
+    The finding's own agent wins over a judge's ``all``: a rule about the implementer's
+    tests belongs in the implementer's prompt, not in every agent's."""
     a = _norm_agent(agent)
-    if a in LESSON_ROLES:
+    if a == "github-worker":
+        a = "worker"
+    s = (suggested or "").strip().lower()
+    if s in LESSON_ROLES and s != "all":
+        return s
+    if a in LESSON_ROLES and a != "all":
         return a
-    if a in ("github-worker",):
-        return "worker"
     return "all"
 
 
@@ -213,22 +229,92 @@ def lesson_problems(text: str, repo: str) -> list[str]:
     return problems
 
 
-def lesson_entry(finding: dict[str, Any], ev: dict[str, Any], existing: str, today: float | None = None) -> dict[str, Any]:
-    """A lesson entry for ``finding`` appended after the lessons in ``existing``."""
-    today = today or time.time()
+def parse_lessons(text: str) -> list[dict[str, Any]]:
+    """Every `## L-NNN` entry with its fields and its exact text block."""
+    out: list[dict[str, Any]] = []
+    cur: dict[str, Any] | None = None
+    for line in (text or "").splitlines():
+        head = LESSON_HEAD_RE.match(line)
+        if head:
+            cur = {"id": head.group(1), "title": head.group(2), "fields": {}, "lines": [line]}
+            out.append(cur)
+            continue
+        if cur is None:
+            continue
+        if line.startswith("## ") or line.startswith("# "):
+            cur = None
+            continue
+        cur["lines"].append(line)
+        f = FIELD_RE.match(line)
+        if f:
+            cur["fields"][f.group(1)] = f.group(2)
+    for e in out:
+        while e["lines"] and not e["lines"][-1].strip():
+            e["lines"].pop()
+        e["block"] = "\n".join(e["lines"])
+        fl = e["fields"]
+        e.update({"roles": [r.strip() for r in fl.get("Applies to", "").split(",") if r.strip()],
+                  "rule": fl.get("Rule", ""), "why": fl.get("Why", ""), "evidence": fl.get("Evidence", ""),
+                  "watch": fl.get("Watch", ""), "added": fl.get("Added", ""), "review_by": fl.get("Review by", "")})
+        del e["lines"]
+    return out
+
+
+def _words(text: str) -> set[str]:
+    return {w for w in re.findall(r"[a-z][a-z0-9_-]{2,}", (text or "").lower()) if w not in STOPWORDS}
+
+
+def similarity(a: str, b: str) -> float:
+    wa, wb = _words(a), _words(b)
+    if not wa or not wb:
+        return 0.0
+    return round(len(wa & wb) / len(wa | wb), 3)
+
+
+def find_similar(rule: str, lessons: list[dict[str, Any]], open_prs: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """The closest existing lesson, in force or waiting in an open PR, if close enough."""
+    best: dict[str, Any] | None = None
+    for les in lessons:
+        score = similarity(rule, les["title"] + " " + les["rule"])
+        if score >= SIMILAR_AT and (best is None or score > best["score"]):
+            best = {"where": "in force", "id": les["id"], "title": les["title"], "rule": les["rule"], "score": score}
+    for pr in open_prs:
+        for les in parse_lessons(pr.get("body") or ""):
+            score = similarity(rule, les["title"] + " " + les["rule"])
+            if score >= SIMILAR_AT and (best is None or score > best["score"]):
+                best = {"where": "open PR", "id": les["id"], "title": les["title"], "rule": les["rule"],
+                        "score": score, "pr": pr.get("number"), "url": pr.get("url")}
+    return best
+
+
+def next_lesson_id(existing: str, open_prs: list[dict[str, Any]]) -> str:
+    """After every id in force AND in open kiro-learn PRs, so two PRs never take the same id."""
     ids = [int(x) for x in LESSON_ID_RE.findall(existing)]
+    for pr in open_prs:
+        ids += [int(x) for x in re.findall(r"L-(\d{3})", (pr.get("body") or "") + " " + (pr.get("title") or ""))]
+    return f"L-{(max(ids) + 1) if ids else 1:03d}"
+
+
+def _base(existing: str) -> str:
+    return existing.rstrip("\n") if existing.strip() else HEADER
+
+
+def lesson_entry(finding: dict[str, Any], ev: dict[str, Any], existing: str, today: float | None = None,
+                 open_prs: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+    """A new lesson for ``finding`` appended after the lessons in ``existing``."""
+    today = today or time.time()
+    open_prs = open_prs or []
+    ids = LESSON_ID_RE.findall(existing)
     if len(ids) >= MAX_LESSONS:
         return {"error": f"the lessons file already has {len(ids)} entries (limit {MAX_LESSONS}); retire one first"}
-    next_id = f"L-{(max(ids) + 1) if ids else 1:03d}"
+    next_id = next_lesson_id(existing, open_prs)
     fix = finding.get("fix") or {}
-    role = fix.get("role") or lesson_role(finding.get("agent", ""))
-    if role not in LESSON_ROLES:
-        role = "all"
+    role = lesson_role(finding.get("agent", ""), fix.get("role", ""))
     rule = _one_line(fix.get("change") or finding.get("what") or "", 600)
     title = _one_line(finding.get("what") or rule, 70).rstrip(".")
     if not rule:
         return {"error": "the finding has no fix text to turn into a rule"}
-    entry = "\n".join([
+    entry = "\n".join(line for line in [
         f"## {next_id} {title}",
         f"Applies to: {role}",
         f"Rule: {rule}",
@@ -237,59 +323,181 @@ def lesson_entry(finding: dict[str, Any], ev: dict[str, Any], existing: str, tod
         f"Watch: {_one_line(finding.get('evidence', ''), 200)}" if finding.get("evidence") else "",
         "Added: " + time.strftime("%Y-%m-%d", time.gmtime(today)),
         "Review by: " + time.strftime("%Y-%m-%d", time.gmtime(today + 90 * 86400)),
-    ]).replace("\n\n", "\n")
+    ] if line)
     problems = lesson_problems(entry, ev.get("repo") or "")
     if problems:
         return {"error": "this lesson would fail learn-check: " + "; ".join(problems)}
-    base = existing.rstrip("\n") if existing.strip() else (
-        "# Kiro lessons\n\nThe owner approves every change to this file by merging a kiro-learn pull request.")
-    new_text = base + "\n\n" + entry + "\n"
+    new_text = _base(existing) + "\n\n" + entry + "\n"
     if len(new_text.encode("utf-8")) > MAX_LESSONS_BYTES:
         return {"error": f"the lessons file would pass {MAX_LESSONS_BYTES} bytes; retire a lesson first"}
-    return {"id": next_id, "role": role, "entry": entry, "text": new_text}
+    return {"id": next_id, "role": role, "entry": entry, "text": new_text, "action": "Add"}
 
 
-def open_lesson_pr(gh: Callable[[list[str]], str], repo: str, ev: dict[str, Any], finding: dict[str, Any],
-                   now: float | None = None) -> dict[str, Any]:
-    """Branch kiro/learn-eval-..., one commit to the lessons file, one PR. Uses the
-    owner's gh login; learn-check then validates it like any learner PR."""
+def lesson_update(finding: dict[str, Any], ev: dict[str, Any], existing: str, target: str,
+                  today: float | None = None) -> dict[str, Any]:
+    """Fold ``finding`` into lesson ``target``: new rule, added evidence, review date pushed out."""
+    today = today or time.time()
+    lessons = {les["id"]: les for les in parse_lessons(existing)}
+    les = lessons.get(target)
+    if not les:
+        return {"error": f"{target} is not in the lessons file on the default branch"}
+    fix = finding.get("fix") or {}
+    rule = _one_line(fix.get("change") or les["rule"], 600)
+    roles = sorted(set(les["roles"]) | {lesson_role(finding.get("agent", ""), fix.get("role", ""))})
+    if "all" in roles:
+        roles = ["all"]
+    evidence = les["evidence"] or ""
+    if f"#{ev.get('pr')}" not in evidence:
+        evidence = (evidence + ", " if evidence else "") + f"#{ev.get('pr')}"
+    entry = "\n".join(line for line in [
+        f"## {target} {les['title']}",
+        "Applies to: " + ", ".join(roles),
+        f"Rule: {rule}",
+        f"Why: {les['why'] or _one_line(finding.get('what', ''), 300)}",
+        f"Evidence: {evidence}",
+        f"Watch: {les['watch']}" if les["watch"] else "",
+        f"Added: {les['added']}" if les["added"] else "",
+        "Review by: " + time.strftime("%Y-%m-%d", time.gmtime(today + 90 * 86400)),
+    ] if line)
+    problems = lesson_problems(entry, ev.get("repo") or "")
+    if problems:
+        return {"error": "this lesson would fail learn-check: " + "; ".join(problems)}
+    new_text = existing.replace(les["block"], entry, 1)
+    if not new_text.endswith("\n"):
+        new_text += "\n"
+    return {"id": target, "role": ", ".join(roles), "entry": entry, "text": new_text, "action": "Edit"}
+
+
+def lesson_remove(existing: str, target: str) -> dict[str, Any]:
+    lessons = {les["id"]: les for les in parse_lessons(existing)}
+    les = lessons.get(target)
+    if not les:
+        return {"error": f"{target} is not in the lessons file on the default branch"}
+    if any(t.lower() in les["block"].lower() for t in PROTECTED_TERMS):
+        return {"error": f"{target} mentions a decision the owner keeps; remove it by hand"}
+    new_text = re.sub(r"\n{3,}", "\n\n", existing.replace(les["block"], "", 1)).rstrip("\n") + "\n"
+    return {"id": target, "role": ", ".join(les["roles"]), "entry": les["block"], "text": new_text, "action": "Remove"}
+
+
+def lessons_overview(existing: str, open_prs: list[dict[str, Any]], evals: list[dict[str, Any]],
+                     now: float | None = None) -> dict[str, Any]:
+    """Count, size, age and staleness of the lessons in force, plus how often each one's
+    problem still shows up in evals finished after it was added (a hint to promote it)."""
     now = now or time.time()
+    today = time.strftime("%Y-%m-%d", time.gmtime(now))
+    done = [e for e in evals if e.get("state") == "done" and e.get("report")]
+    rows = []
+    for les in parse_lessons(existing):
+        added_ts = _iso((les["added"] or "") + "T00:00:00Z") if les["added"] else 0.0
+        seen = []
+        for e in done:
+            if (e.get("finished_at") or 0) < added_ts:
+                continue
+            for f in e["report"].get("findings") or []:
+                text = (f.get("what") or "") + " " + ((f.get("fix") or {}).get("change") or "")
+                if similarity(les["title"] + " " + les["rule"], text) >= SIMILAR_AT:
+                    seen.append(e.get("pr"))
+                    break
+        rows.append({
+            "id": les["id"], "title": les["title"], "roles": les["roles"], "rule": les["rule"],
+            "evidence": les["evidence"], "added": les["added"], "review_by": les["review_by"],
+            "age_days": int((now - added_ts) / 86400) if added_ts else None,
+            "overdue": bool(les["review_by"]) and les["review_by"] < today,
+            "seen_again": sorted({p for p in seen if p is not None}),
+        })
+    pending = []
+    for pr in open_prs:
+        for les in parse_lessons(pr.get("body") or ""):
+            pending.append({"id": les["id"], "title": les["title"], "pr": pr.get("number"), "url": pr.get("url")})
+    return {"count": len(rows), "max": MAX_LESSONS, "bytes": len(existing.encode("utf-8")), "max_bytes": MAX_LESSONS_BYTES,
+            "lessons": rows, "pending": pending, "open_prs": [{"number": p.get("number"), "url": p.get("url"),
+                                                               "title": p.get("title")} for p in open_prs]}
+
+
+def read_lessons(gh: Callable[[list[str]], str], repo: str) -> tuple[str, str, str | None]:
+    """(default branch, lessons text, file sha) from the default branch."""
     info = json.loads(gh(["api", f"repos/{repo}"]))
     base = info.get("default_branch") or "main"
-    head_sha = json.loads(gh(["api", f"repos/{repo}/git/ref/heads/{base}"]))["object"]["sha"]
-    existing, file_sha = "", None
     try:
         item = json.loads(gh(["api", f"repos/{repo}/contents/{LESSONS_PATH}?ref={base}"]))
-        existing = base64.b64decode(item.get("content") or "").decode("utf-8", "replace")
-        file_sha = item.get("sha")
+        return base, base64.b64decode(item.get("content") or "").decode("utf-8", "replace"), item.get("sha")
     except RuntimeError as exc:
-        if "404" not in str(exc) and "Not Found" not in str(exc):
-            raise
-    built = lesson_entry(finding, ev, existing, now)
-    if built.get("error"):
-        return built
-    branch = "kiro/learn-eval-{}-{}".format(ev.get("pr"), time.strftime("%Y%m%d-%H%M%S", time.gmtime(now)))
+        if "404" in str(exc) or "Not Found" in str(exc):
+            return base, "", None
+        raise
+
+
+def open_learn_prs(gh: Callable[[list[str]], str], repo: str) -> list[dict[str, Any]]:
+    out = gh(["pr", "list", "--repo", repo, "--label", "kiro-learn", "--state", "open", "--limit", "20",
+              "--json", "number,url,title,body,headRefName"])
+    return json.loads(out or "[]")
+
+
+def _publish(gh: Callable[[list[str]], str], repo: str, base: str, file_sha: str | None, built: dict[str, Any],
+             branch: str, title: str, body: str) -> str:
+    head_sha = json.loads(gh(["api", f"repos/{repo}/git/ref/heads/{base}"]))["object"]["sha"]
     gh(["api", "-X", "POST", f"repos/{repo}/git/refs", "-f", f"ref=refs/heads/{branch}", "-f", f"sha={head_sha}"])
-    put = ["api", "-X", "PUT", f"repos/{repo}/contents/{LESSONS_PATH}", "-f",
-           f"message=kiro-lessons: {built['id']} from eval of #{ev.get('pr')}",
+    put = ["api", "-X", "PUT", f"repos/{repo}/contents/{LESSONS_PATH}", "-f", f"message={title}",
            "-f", "content=" + base64.b64encode(built["text"].encode()).decode(), "-f", f"branch={branch}"]
     if file_sha:
         put += ["-f", f"sha={file_sha}"]
     gh(put)
-    body = (
-        f"Proposed by the Software Factory eval of #{ev.get('pr')} (finding {finding.get('id')}, "
-        f"{finding.get('severity')}, model {ev.get('model')}).\n\n"
-        f"Adds `{built['id']}` for **{built['role']}**. Merge to apply it to future runs; close to reject.\n\n"
-        "```markdown\n" + built["entry"] + "\n```"
-    )
-    url = gh(["pr", "create", "--repo", repo, "--base", base, "--head", branch,
-              "--title", f"kiro-learn: {built['id']} {built['entry'].splitlines()[0][len('## ' + built['id']) + 1:][:60]}",
-              "--body", body]).strip().splitlines()[-1]
+    url = gh(["pr", "create", "--repo", repo, "--base", base, "--head", branch, "--title", title, "--body", body])
+    url = url.strip().splitlines()[-1]
     try:
         gh(["pr", "edit", url, "--add-label", "kiro-learn"])
     except RuntimeError:
         pass  # the label is optional
-    return {"url": url, "branch": branch, "lesson": built["id"], "role": built["role"]}
+    return url
+
+
+def open_lesson_pr(gh: Callable[[list[str]], str], repo: str, ev: dict[str, Any], finding: dict[str, Any],
+                   now: float | None = None, mode: str = "new", target: str = "", force: bool = False) -> dict[str, Any]:
+    """One kiro-learn PR for one finding: a new lesson, or an edit of lesson ``target``.
+
+    Before adding, it compares the rule with every lesson in force and in open kiro-learn
+    PRs; a close match comes back as ``similar`` (nothing written) unless ``force``."""
+    now = now or time.time()
+    base, existing, file_sha = read_lessons(gh, repo)
+    open_prs = open_learn_prs(gh, repo)
+    fix = finding.get("fix") or {}
+    if mode == "update":
+        built = lesson_update(finding, ev, existing, target, now)
+    else:
+        if not force:
+            match = find_similar(fix.get("change") or finding.get("what") or "", parse_lessons(existing), open_prs)
+            if match:
+                return {"similar": match, "code": "similar"}
+        built = lesson_entry(finding, ev, existing, now, open_prs)
+    if built.get("error"):
+        return built
+    stamp = time.strftime("%Y%m%d-%H%M%S", time.gmtime(now))
+    branch = f"kiro/learn-eval-{ev.get('pr')}-{stamp}"
+    title = f"kiro-learn: {built['action']} {built['id']} from eval of #{ev.get('pr')}"
+    body = (
+        f"Proposed by the Software Factory eval of #{ev.get('pr')} (finding {finding.get('id')}, "
+        f"{finding.get('severity')}, model {ev.get('model')}).\n\n"
+        f"**{built['action']}** `{built['id']}` for **{built['role']}**. Merge to apply it to future runs; close to reject.\n\n"
+        "```markdown\n" + built["entry"] + "\n```"
+    )
+    url = _publish(gh, repo, base, file_sha, built, branch, title, body)
+    return {"url": url, "branch": branch, "lesson": built["id"], "role": built["role"], "action": built["action"]}
+
+
+def open_retire_pr(gh: Callable[[list[str]], str], repo: str, target: str, reason: str,
+                   now: float | None = None) -> dict[str, Any]:
+    """A kiro-learn PR that removes lesson ``target`` (stale, or promoted into a prompt)."""
+    now = now or time.time()
+    base, existing, file_sha = read_lessons(gh, repo)
+    built = lesson_remove(existing, target)
+    if built.get("error"):
+        return built
+    branch = f"kiro/learn-retire-{target.lower()}-{time.strftime('%Y%m%d-%H%M%S', time.gmtime(now))}"
+    title = f"kiro-learn: Remove {target}"
+    body = (f"**Remove** `{target}`. Reason: {_one_line(reason, 300) or 'retired by the owner'}.\n\n"
+            "```markdown\n" + built["entry"] + "\n```")
+    url = _publish(gh, repo, base, file_sha, built, branch, title, body)
+    return {"url": url, "branch": branch, "lesson": target, "action": "Remove"}
 
 
 # ---------------------------------------------------------------------------

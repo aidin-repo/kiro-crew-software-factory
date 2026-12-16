@@ -94,10 +94,18 @@ Run eval (PR #)
 | Trends | Score per PR over time, and every test-set run | — |
 | Repeated problems | Findings and script checks seen on two or more PRs (newest eval per PR), most widespread first | — |
 | Propose as lesson PR | Turns one finding into a `.github/kiro-lessons.md` entry on branch `kiro/learn-eval-<pr>-<time>` and opens a PR with your `gh` login; `learn-check` validates it and you merge or close it. Refused up front if the lesson would fail learn-check (hidden text, outside links, credentials, merge or `kiro-needs-owner` wording, over 30 lessons) | a branch and a PR in the watched repo |
+| Lessons | Every lesson in force: roles, age, review date (red when past), and the PRs whose evals still show the same problem. **Retire** opens a `kiro/learn-retire-L-NNN-<time>` PR that removes one. A lesson seen again on two or more PRs is marked *promote to prompt* | a branch and a PR |
 | Post to PR | Posts the score, summary, findings and owner steps as one PR comment (marked `<!-- kiro-eval -->`); no evidence or tool output | one PR comment |
 | Settings: auto-eval | When on, every 10 minutes queues one eval for a delivery PR merged after you switched it on; stops for the day at the daily credit cap (default 30) | — |
 | Settings: credit cap per eval | Stops an evaluator run that passes this many credits (default 15; checked while it runs, so it can overshoot by one poll) | — |
 | Settings: CloudWatch | After each finished eval, sends numbers only (score, credits, waits, rounds, refusals, findings by severity, pass rate per agent) as OTLP metrics `kiro_factory.eval.*` to the CloudWatch agent at `127.0.0.1:4318`. On by default; the result shows in the eval's header | metrics, no text |
+
+**Keeping the lessons file small.** Every lesson is added to the prompt of each role it names, so the file costs credits on every run. Four guards:
+
+1. **Duplicate check.** Propose as lesson PR first compares the rule with every lesson in force and in open `kiro-learn` PRs (word overlap 35% or more). On a match it writes nothing and offers *Update L-NNN instead*, the open PR, or *Add as new anyway*.
+2. **Narrowest role.** A lesson applies to the finding's own agent, not `all`, unless the rule really is for every agent.
+3. **Promote, then retire.** A lesson that keeps coming back belongs in the agent template (`templates/agent/delivery-*.json`). Add it there, run `scripts/install-agent.sh`, then press Retire.
+4. **Weekly cleanup.** The learner removes lessons past their review date that did not help, merges overlaps, always removes a lesson a prompt now states, and prefers Remove or Merge over Add once the file holds more than 15. It treats open eval PRs as pending and never reuses their ids.
 
 Auto-eval is **off** until you switch it on, because it spends credits on every merge.
 Writes to GitHub happen only on your click, with your own `gh` login.

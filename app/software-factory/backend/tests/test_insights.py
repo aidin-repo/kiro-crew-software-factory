@@ -266,3 +266,86 @@ def test_settings_validate_and_stamp_auto_since(tmp_path):
     s = runner.update_settings({"suite": [148, "132", 148, -1], "auto_enabled": True, "auto_daily_credits": "25", "auto_model": "m2"})
     assert s["suite"] == [132, 148] and s["auto_daily_credits"] == 25.0 and s["auto_model"] == "m2"
     assert s["auto_since"] and runner.settings()["auto_enabled"] is True
+
+
+# --- lesson growth guards --------------------------------------------------------
+
+TWO = EXISTING + """
+## L-002 Prove failures are pre-existing
+Applies to: implementer, reviewer
+Rule: When a test or lint command fails, run the same command on the base commit and quote both results.
+Why: Agents called new failures old.
+Evidence: #152
+Added: 2026-09-01
+Review by: 2026-12-01
+"""
+
+
+def test_parse_lessons_reads_fields_and_blocks():
+    les = insights.parse_lessons(TWO)
+    assert [x["id"] for x in les] == ["L-001", "L-002"]
+    assert les[1]["roles"] == ["implementer", "reviewer"] and les[1]["review_by"] == "2026-12-01"
+    assert les[1]["block"].startswith("## L-002") and les[1]["block"].endswith("Review by: 2026-12-01")
+
+
+def test_lesson_role_prefers_the_narrowest_role():
+    assert insights.lesson_role("implementer", "all") == "implementer"
+    assert insights.lesson_role("pipeline", "reviewer") == "reviewer"
+    assert insights.lesson_role("pipeline", "all") == "all"
+    assert insights.lesson_role("delivery-planner", "") == "planner"
+
+
+def test_find_similar_spots_a_lesson_in_force_and_in_an_open_pr():
+    rule = "If lint fails, run the same lint command on the base commit and quote both results before calling it pre-existing."
+    hit = insights.find_similar(rule, insights.parse_lessons(TWO), [])
+    assert hit["id"] == "L-002" and hit["where"] == "in force"
+    pr = {"number": 160, "url": "u", "body": "```markdown\n## L-003 Cap vitest output\nApplies to: reviewer\nRule: Run vitest with --reporter=dot --silent and read the summary.\n```"}
+    hit = insights.find_similar("Always run vitest with --silent and the dot reporter, then read the summary line.", insights.parse_lessons(EXISTING), [pr])
+    assert hit["where"] == "open PR" and hit["id"] == "L-003" and hit["pr"] == 160
+    assert insights.find_similar("Add JSDoc? no: name the PR after the issue title", [], []) is None
+
+
+def test_next_id_skips_ids_waiting_in_open_prs():
+    assert insights.next_lesson_id(TWO, [{"title": "kiro-learn: Add L-004 from eval", "body": ""}]) == "L-005"
+    built = insights.lesson_entry(PLANNER, {"pr": 1, "repo": "o/r"}, TWO, open_prs=[{"title": "Add L-003", "body": ""}])
+    assert built["id"] == "L-004" and "Applies to: planner" in built["entry"]
+
+
+def test_update_and_remove_keep_other_lessons_untouched():
+    upd = insights.lesson_update(IMPL, {"pr": 170, "repo": "o/r"}, TWO, "L-002", today=1_797_000_000)
+    assert upd["action"] == "Edit" and "Evidence: #152, #170" in upd["entry"]
+    assert "## L-001 JSDoc on exported utils" in upd["text"] and upd["text"].count("## L-002") == 1
+    assert "Rule: Grep tests for changed values." in upd["text"]
+    rem = insights.lesson_remove(TWO, "L-002")
+    assert "L-002" not in rem["text"] and rem["text"].startswith(EXISTING.rstrip())
+    assert "error" in insights.lesson_remove(TWO, "L-009")
+
+
+def test_lessons_overview_counts_age_overdue_and_seen_again():
+    later = ev("x", 180, 70, insights._iso("2026-10-01T00:00:00Z"),
+               [finding("F1", "implementer", "lesson", "", what="Lint failure called pre-existing on the base commit without proof",
+                        change="Run the same lint command on the base commit and quote both results.")])
+    o = insights.lessons_overview(TWO, [{"number": 9, "url": "u", "title": "t", "body": "## L-003 New thing\nRule: x"}], [later],
+                                  now=insights._iso("2026-12-16T00:00:00Z"))
+    assert o["count"] == 2 and o["max"] == 30 and o["bytes"] == len(TWO.encode())
+    l2 = next(x for x in o["lessons"] if x["id"] == "L-002")
+    assert l2["overdue"] is True and l2["age_days"] == 106 and l2["seen_again"] == [180]
+    assert o["pending"] == [{"id": "L-003", "title": "New thing", "pr": 9, "url": "u"}]
+
+
+def test_open_lesson_pr_returns_similar_instead_of_writing():
+    writes = []
+
+    def gh(args):
+        if args[:2] == ["api", "repos/o/r"]:
+            return json.dumps({"default_branch": "main"})
+        if "contents/.github/kiro-lessons.md?ref=main" in " ".join(args):
+            return json.dumps({"content": base64.b64encode(TWO.encode()).decode(), "sha": "f1"})
+        if args[:2] == ["pr", "list"]:
+            return "[]"
+        writes.append(args)
+        return "{}"
+
+    dup = finding("F1", "implementer", "lesson", "", change="When lint fails run the same command on the base commit and quote both results.")
+    res = insights.open_lesson_pr(gh, "o/r", {"pr": 190, "repo": "o/r", "model": "m"}, dup)
+    assert res["code"] == "similar" and res["similar"]["id"] == "L-002" and writes == []

@@ -892,7 +892,13 @@ type EvalNumbers = { runs: number; credits: number; agent_ms: number; wall_s: nu
 type EvalScore = { agent: string; check: string; result: string; evidence: string }
 type EvalFinding = { id: string; severity: string; agent: string; what: string; evidence: string; fix: { type: string; target: string; change: string; role?: string } }
 type EvalReport = { summary: string; overall: { score: number | null; verdict: string }; scores: EvalScore[]; findings: EvalFinding[]; human_steps: string[] }
-type LessonPr = { finding: string; url: string; lesson: string; role: string }
+type LessonPr = { finding: string; url: string; lesson: string; role: string; action?: string }
+type Similar = { where: string; id: string; title: string; rule: string; score: number; pr?: number; url?: string }
+type LessonsOverview = {
+  repo: string; count: number; max: number; bytes: number; max_bytes: number; error?: string
+  lessons: { id: string; title: string; roles: string[]; rule: string; evidence: string; added: string; review_by: string; age_days: number | null; overdue: boolean; seen_again: number[] }[]
+  pending: { id: string; title: string; pr: number; url: string }[]; open_prs: { number: number; url: string; title: string }[]
+}
 type EvalRow = {
   id: string; repo: string; pr: number; model?: string; effort?: string; source?: string; group?: string; state: string
   queued_at?: number | null; started_at: number | null; finished_at: number | null; error?: string | null; numbers?: EvalNumbers
@@ -943,7 +949,7 @@ function EvalsView({ state, api }: { state: State; api: ReturnType<typeof useApp
   const [note, setNote] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [open, setOpen] = useState<string | null>(null)
-  const [view, setView] = useState<'runs' | 'trends' | 'patterns' | 'settings'>('runs')
+  const [view, setView] = useState<'runs' | 'trends' | 'patterns' | 'lessons' | 'settings'>('runs')
 
   const load = useCallback(async () => {
     try { setData((await api.get(`${API}/evals`)) as EvalList) } catch (e) { setErr(errText(e)) }
@@ -1031,7 +1037,7 @@ function EvalsView({ state, api }: { state: State; api: ReturnType<typeof useApp
       </Card></div>
 
       <div className="sf-views" role="tablist" style={{ marginBottom: 12 }}>
-        {([['runs', 'Evals'], ['trends', 'Trends'], ['patterns', 'Repeated problems'], ['settings', 'Settings']] as const).map(([id, label]) => (
+        {([['runs', 'Evals'], ['trends', 'Trends'], ['patterns', 'Repeated problems'], ['lessons', 'Lessons'], ['settings', 'Settings']] as const).map(([id, label]) => (
           <button key={id} role="tab" aria-selected={view === id} data-on={view === id} onClick={() => setView(id)}>{label}</button>
         ))}
       </div>
@@ -1061,6 +1067,7 @@ function EvalsView({ state, api }: { state: State; api: ReturnType<typeof useApp
       ))}
       {view === 'trends' && <EvalTrends api={api} />}
       {view === 'patterns' && <EvalPatterns api={api} onOpen={setOpen} />}
+      {view === 'lessons' && <LessonsView api={api} />}
       {view === 'settings' && data && <EvalSettingsView settings={data.settings} models={models} onSave={changes => post('/evals/settings', changes, () => 'Settings saved')} />}
       {open && <EvalDrawer id={open} api={api} rows={data?.evals ?? []} onClose={() => setOpen(null)} onChanged={load} />}
     </>
@@ -1165,6 +1172,63 @@ function EvalPatterns({ api, onOpen }: { api: ReturnType<typeof useAppApi>; onOp
   )
 }
 
+function LessonsView({ api }: { api: ReturnType<typeof useAppApi> }) {
+  const [o, setO] = useState<LessonsOverview | null>(null)
+  const [msg, setMsg] = useState<string | null>(null)
+  const [working, setWorking] = useState<string | null>(null)
+  const load = useCallback(async () => {
+    try { setO((await api.get(`${API}/evals/lessons`)) as LessonsOverview) } catch (e) { setMsg(errText(e)) }
+  }, [api])
+  useEffect(() => { void load() }, [load])
+  const retire = async (id: string, reason: string) => {
+    setWorking(id); setMsg(null)
+    try {
+      const d = (await api.post(`${API}/evals/lessons/retire`, { id, reason })) as Record<string, unknown>
+      setMsg(d.error ? `Not done: ${d.error}` : `Opened Remove ${d.lesson}: ${d.url}`)
+      await load()
+    } catch (e) { setMsg(`Not done: ${errText(e)}`) } finally { setWorking(null) }
+  }
+  if (!o) return <div className="sf-empty">{msg ?? 'Loading…'}</div>
+  if (o.error) return <div className="sf-warnbox">{o.error}</div>
+  const fill = Math.max(o.count / o.max, o.bytes / o.max_bytes)
+  return (
+    <>
+      <div className="sf-tr-sum">
+        <span><b>{o.count}/{o.max}</b>lessons</span>
+        <span><b>{(o.bytes / 1000).toFixed(1)}/{o.max_bytes / 1000} KB</b>size</span>
+        <span><b>{o.lessons.filter(l => l.overdue).length}</b>past review date</span>
+        <span><b>{o.pending.length}</b>waiting in open PRs</span>
+      </div>
+      <div className="sf-bar" style={{ ['--sf-c' as string]: fill > 0.8 ? 'var(--danger)' : fill > 0.5 ? 'var(--warn)' : 'var(--ok)', marginBottom: 12 } as React.CSSProperties}><i style={{ width: `${Math.round(fill * 100)}%` }} /></div>
+      <div style={{ fontSize: 12.5, color: 'var(--muted)', marginBottom: 10 }}>
+        Every lesson is added to the prompt of each role it names. Keep the list short: a lesson that keeps coming back belongs in the agent prompt. Add it there, then press Retire.
+      </div>
+      {msg && <div className="sf-text" style={{ marginBottom: 10 }}>{msg}</div>}
+      {o.lessons.length === 0 ? <div className="sf-empty">No lessons in force.</div> : (
+        <table className="sf-table" style={{ marginBottom: 16 }}>
+          <thead><tr><th>Lesson</th><th>Roles</th><th>Age</th><th>Review by</th><th>Seen again</th><th /></tr></thead>
+          <tbody>{o.lessons.map(l => (
+            <tr key={l.id} title={l.rule}>
+              <td><b className="sf-mono">{l.id}</b> {l.title}<div style={{ fontSize: 11.5, color: 'var(--muted)' }}>{l.rule}</div></td>
+              <td>{l.roles.map(r => <span key={r} className="sf-chip" style={{ marginRight: 4 }}>{r}</span>)}</td>
+              <td>{l.age_days != null ? `${l.age_days}d` : '–'}</td>
+              <td style={{ color: l.overdue ? 'var(--danger)' : undefined }}>{l.review_by || '–'}{l.overdue ? ' (past)' : ''}</td>
+              <td>{l.seen_again.length ? <span style={{ color: 'var(--warn)' }}>{l.seen_again.map(n => `#${n}`).join(' ')}</span> : '–'}{l.seen_again.length >= 2 && <div style={{ fontSize: 11, color: 'var(--muted)' }}>promote to prompt</div>}</td>
+              <td><button className="sf-btn" disabled={!!working} onClick={() => void retire(l.id, l.overdue ? 'past its review date' : l.seen_again.length >= 2 ? 'promoted into the agent prompt' : 'retired by the owner')}>{working === l.id ? 'Opening…' : 'Retire'}</button></td>
+            </tr>
+          ))}</tbody>
+        </table>
+      )}
+      {o.pending.length > 0 && (
+        <>
+          <div className="sf-label">Waiting in open PRs</div>
+          {o.pending.map(p => <div key={p.id + p.pr} style={{ fontSize: 12.5 }}><b className="sf-mono">{p.id}</b> {p.title} · <a className="sf-link" href={p.url} target="_blank" rel="noreferrer">#{p.pr} <ExternalLink size={12} /></a></div>)}
+        </>
+      )}
+    </>
+  )
+}
+
 function CompareView({ cmp }: { cmp: Compare }) {
   return (
     <div className="sf-tr-detail" style={{ marginBottom: 12 }}>
@@ -1205,10 +1269,13 @@ function EvalDrawer({ id, api, rows, onClose, onChanged }: { id: string; api: Re
     void tick()
     return () => { stop = true }
   }, [fetchOne])
+  const [similar, setSimilar] = useState<{ finding: string; match: Similar } | null>(null)
   const act = async (key: string, path: string, body: Record<string, unknown>, ok: (d: Record<string, unknown>) => string) => {
     setWorking(key); setMsg(null)
     try {
       const d = (await api.post(`${API}/evals/${encodeURIComponent(id)}${path}`, body)) as Record<string, unknown>
+      if (d.similar) { setSimilar({ finding: String(body.finding), match: d.similar as Similar }); return }
+      setSimilar(null)
       setMsg(d.error ? `Not done: ${d.error}` : ok(d))
       setEv(await fetchOne()); onChanged()
     } catch (e) { setMsg(`Not done: ${errText(e)}`) } finally { setWorking(null) }
@@ -1269,8 +1336,19 @@ function EvalDrawer({ id, api, rows, onClose, onChanged }: { id: string; api: Re
                       <span style={{ color: 'var(--text-strong)', fontWeight: 500, flex: 1 }}>{f.what}</span>
                       {lp
                         ? <a className="sf-link" href={lp.url} target="_blank" rel="noreferrer">{lp.lesson} PR <ExternalLink size={12} /></a>
-                        : <button className="sf-btn" disabled={working === f.id} onClick={() => void act(f.id, '/lesson', { finding: f.id }, d => `Opened ${d.lesson} for ${d.role}: ${d.url}`)}>{working === f.id ? 'Opening…' : 'Propose as lesson PR'}</button>}
+                        : <button className="sf-btn" disabled={working === f.id} onClick={() => void act(f.id, '/lesson', { finding: f.id }, d => `Opened ${d.action} ${d.lesson} for ${d.role}: ${d.url}`)}>{working === f.id ? 'Checking…' : 'Propose as lesson PR'}</button>}
                     </div>
+                    {similar?.finding === f.id && (
+                      <div className="sf-warnbox" style={{ marginBottom: 8 }}>
+                        Similar to <b>{similar.match.id}</b> {similar.match.title} ({similar.match.where}{similar.match.pr ? ` #${similar.match.pr}` : ''}, {Math.round(similar.match.score * 100)}% same words): {similar.match.rule}
+                        <div className="sf-row" style={{ gap: 6, marginTop: 8 }}>
+                          {similar.match.where === 'in force' && <button className="sf-btn" disabled={!!working} onClick={() => void act(f.id, '/lesson', { finding: f.id, mode: 'update', target: similar.match.id }, d => `Opened Edit ${d.lesson}: ${d.url}`)}>Update {similar.match.id} instead</button>}
+                          {similar.match.url && <a className="sf-link" href={similar.match.url} target="_blank" rel="noreferrer">Open PR #{similar.match.pr} <ExternalLink size={12} /></a>}
+                          <button className="sf-btn" disabled={!!working} onClick={() => void act(f.id, '/lesson', { finding: f.id, force: true }, d => `Opened ${d.action} ${d.lesson} for ${d.role}: ${d.url}`)}>Add as new anyway</button>
+                          <button className="sf-btn" onClick={() => setSimilar(null)}>Skip</button>
+                        </div>
+                      </div>
+                    )}
                     <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 6 }}>Evidence: {f.evidence}</div>
                     <div className="sf-row" style={{ fontSize: 12 }}><span className="sf-chip">fix: {f.fix.type}</span>{f.fix.role && <span className="sf-chip">role: {f.fix.role}</span>}{f.fix.target && <span className="sf-mono">{f.fix.target}</span>}</div>
                     <div className="sf-pre">{f.fix.change}</div>

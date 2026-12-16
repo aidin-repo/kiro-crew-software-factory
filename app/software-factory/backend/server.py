@@ -1513,6 +1513,12 @@ def _eval_post(route: str, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
         group = "suite-" + time.strftime("%Y%m%d-%H%M%S", time.gmtime())
         ids = [EVALS.start(repo, pr, model, effort, source="suite", group=group)["id"] for pr in suite]
         return 202, {"group": group, "ids": ids}
+    if route == "/evals/lessons/retire":
+        target = str(body.get("id") or "")
+        if not re.fullmatch(r"L-\d{3}", target):
+            return 400, {"error": "id must look like L-001"}
+        res = insights.open_retire_pr(_gh_text, repo, target, str(body.get("reason") or ""))
+        return (400 if res.get("error") else 200), res
     if route == "/evals/judge-check":
         try:
             pr = int(body.get("pr"))
@@ -1541,7 +1547,14 @@ def _eval_post(route: str, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
     finding = next((f for f in ev["report"].get("findings") or [] if f.get("id") == fid), None)
     if not finding:
         return 400, {"error": f"no finding {fid!r} in this eval"}
-    res = insights.open_lesson_pr(_gh_text, ev["repo"], ev, finding)
+    mode = "update" if body.get("mode") == "update" else "new"
+    target = str(body.get("target") or "")
+    if mode == "update" and not re.fullmatch(r"L-\d{3}", target):
+        return 400, {"error": "update needs a lesson id like L-001"}
+    res = insights.open_lesson_pr(_gh_text, ev["repo"], ev, finding, mode=mode, target=target,
+                                  force=bool(body.get("force")))
+    if res.get("similar"):
+        return 200, res
     if res.get("error"):
         return 400, res
     EVALS._status(eval_id, lesson_pr=[*(ev.get("lesson_pr") or []), {"finding": fid, **res}])
@@ -1595,6 +1608,14 @@ class Handler(BaseHTTPRequestHandler):
                                           "every_s": AUTO_EVERY_S}})
             elif route == "/evals/models":
                 self._json(200, EVALS.models())
+            elif route == "/evals/lessons":
+                repo = FACTORY.config.repo
+                try:
+                    _, text, _ = insights.read_lessons(_gh_text, repo)
+                    prs = insights.open_learn_prs(_gh_text, repo)
+                    self._json(200, {"repo": repo, **insights.lessons_overview(text, prs, EVALS.all())})
+                except RuntimeError as exc:
+                    self._json(502, {"error": str(exc)[:400]})
             elif route == "/evals/patterns":
                 self._json(200, insights.patterns(EVALS.all()))
             elif route == "/evals/trends":
