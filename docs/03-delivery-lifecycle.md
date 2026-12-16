@@ -82,7 +82,11 @@ If you would rather see all of that in one place, the optional **Software Factor
 
 ![Agent runs tab with a run's Steps open: every command the implementer ran on #167, in order](images/app-agent-runs-steps.png)
 
-To judge how well a delivery went, use the app's **Evals** tab. It scores one PR end to end (planner, implementer, reviewer, approver and the pipeline between them) and gives one fix per problem. A fix can become a lesson PR on `kiro/learn-eval-<pr>-<time>`, which `learn-check` validates like any learner PR, so evals feed the same lessons loop as the weekly learner. The learner does not wait for those eval PRs; it treats them as pending changes and takes ids after theirs. To keep the file small, a lesson that keeps coming back is moved into the agent prompt and retired (Evals → Lessons → Retire).
+To judge how well a delivery went, use the app's **Evals** tab. It scores one PR end to end (planner, implementer, reviewer, approver and the pipeline between them) and gives one fix per problem.
+
+![Eval of PR #165: a planner miss and an early reviewer verdict found, each with its evidence and the exact prompt or script change to make](images/app-eval-detail.png)
+
+A fix can become a lesson PR on `kiro/learn-eval-<pr>-<time>`, which `learn-check` validates like any learner PR, so evals feed the same lessons loop as the weekly learner. The learner does not wait for those eval PRs; it treats them as pending changes and takes ids after theirs. To keep the file small, a lesson that keeps coming back is moved into the agent prompt and retired (Evals → Lessons → Retire).
 
 ## Trust boundaries
 

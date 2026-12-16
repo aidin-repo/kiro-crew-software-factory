@@ -62,6 +62,8 @@ whole pipeline rather than one agent.
 
 ![Evals tab: PR picker, model, effort and judge check, then one row per eval with score, runs, pipeline credits, waits and script checks](../../docs/images/app-evals.png)
 
+![Eval drawer for PR #165, 58/100 needs-work: run totals, the judge's summary, then findings F1 to F4, each with severity, agent, evidence, fix type, target file and the exact change](../../docs/images/app-eval-detail.png)
+
 ```
 Run eval (PR #)
   1. collect, no model (backend/evals.py)
