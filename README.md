@@ -51,6 +51,8 @@ Labels tell you where an issue is; they don't tell you what the agents did. The 
 
 Its **Evals** tab grades the factory itself. Pick a delivery PR and press **Run eval**: a script joins every agent run with the PR's GitHub record and checks the facts (tests left to CI, refused commands, cut-off output, `/tmp` files, label conflicts, waits), then a read-only evaluator agent (Opus by default, model and effort selectable) scores each agent and suggests one fix per problem. From there you can compare two judge models on one PR, re-run a test set of PRs after a prompt change and watch the trend, see problems that repeat across PRs, turn a finding into a `kiro-learn` lesson PR, post the report as a PR comment, auto-evaluate merged PRs under a daily credit cap, and send the scores (numbers only) to CloudWatch. A 7-run PR costs about 4 to 7 credits to evaluate. Details: [Evals](app/software-factory/README.md#evals).
 
+You answer agents with comments: start a new issue or PR comment with `/factory` ([doc 03](docs/03-delivery-lifecycle.md#giving-feedback-with-a-comment)).
+
 Install it on the gateway host that runs the pipeline with `REPO=OWNER/REPO scripts/install-app.sh`, then hard-reload the dashboard; it appears in the sidebar under Apps. The script trusts this one app only. Leave **Settings → Security → Trust every third-party app** off; that switch trusts every app you install later ([doc 01, step 7b](docs/01-quickstart-checklist.md#7b-optional-the-software-factory-app)). Runs and transcripts are read from that gateway's own files, so an app installed elsewhere shows only the GitHub side of the board.
 
 ## Quick start

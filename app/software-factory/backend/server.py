@@ -80,6 +80,8 @@ KIND_TO_AGENT = {
     "pr-merged": "delivery-scribe",
     "issue-task": "github-worker",
     "pr-gate": "pr-gate",
+    "issue-feedback": "delivery-planner",
+    "pr-feedback": "delivery-implementer",
 }
 AGENTS = [
     ("delivery-planner", "Planner", "Writes the AIDLC spec comment"),

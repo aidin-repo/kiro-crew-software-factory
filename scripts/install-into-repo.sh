@@ -34,6 +34,8 @@ copy_file "$HERE/templates/scripts/kiro_gate.py" "$TARGET/.github/scripts/kiro_g
 copy_file "$HERE/templates/scripts/tests/test_dispatch_kiro_event.py" "$TARGET/.github/scripts/tests/test_dispatch_kiro_event.py"
 copy_file "$HERE/templates/scripts/tests/test_kiro_gate.py" "$TARGET/.github/scripts/tests/test_kiro_gate.py"
 copy_file "$HERE/templates/scripts/kiro_learn_check.py" "$TARGET/.github/scripts/kiro_learn_check.py"
+copy_file "$HERE/templates/scripts/spec_sha.py" "$TARGET/.github/scripts/spec_sha.py"
+copy_file "$HERE/templates/scripts/tests/test_spec_sha.py" "$TARGET/.github/scripts/tests/test_spec_sha.py"
 copy_file "$HERE/templates/scripts/tests/test_kiro_learn_check.py" "$TARGET/.github/scripts/tests/test_kiro_learn_check.py"
 # Optional copies of the agent prompts, for history only: nothing reads them, the agents
 # run from ~/.kiro/agents. Set AGENT_COPIES=1 to add them.

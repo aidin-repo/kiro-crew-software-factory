@@ -38,6 +38,10 @@ on:
     types: [labeled]
   pull_request_target:
     types: [labeled, closed]
+  # Owner feedback: a new comment starting with the trigger (default /factory; set the
+  # repository variable KIRO_TRIGGER to change it). Every other comment skips at once.
+  issue_comment:
+    types: [created]
   # Only for learn-check, which runs on a GitHub-hosted runner with a read-only token.
   pull_request:
     types: [opened, synchronize, reopened, edited]
@@ -297,6 +301,53 @@ jobs:
           KIRO_WORKSPACE: ${{ github.workspace }}/trusted-main-${{ github.run_id }}-${{ github.run_attempt }}
           KIROCREW_WEBHOOK_TOKEN: ${{ secrets.KIROCREW_WEBHOOK_TOKEN_SCRIBE }}
           KIROCREW_WEBHOOK_SIGNING_SECRET: ${{ secrets.KIROCREW_WEBHOOK_SIGNING_SECRET_SCRIBE }}
+        run: python3 "$KIRO_WORKSPACE/.github/scripts/dispatch_kiro_event.py"
+
+  factory-feedback:
+    # The owner's /factory comment on a delivery issue (to the planner, which amends the spec
+    # and restarts the delivery) or on a delivery PR (to the implementer, which makes the
+    # change and starts a review round). The agents comment with the owner's login too, so
+    # the dispatcher also refuses anything that reads like an agent's post, and every agent
+    # prompt forbids starting a comment with a slash command.
+    if: >-
+      github.event_name == 'issue_comment'
+      && github.event.action == 'created'
+      && github.event.comment.user.login == github.repository_owner
+      && startsWith(github.event.comment.body, vars.KIRO_TRIGGER || '/factory')
+    runs-on: [self-hosted, kirocrew]
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+      issues: read
+    concurrency:
+      group: ${{ github.event.issue.pull_request && format('kiro-crew-pr-{0}', github.event.issue.number) || format('kiro-crew-issue-{0}', github.event.issue.number) }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          path: trusted-main-${{ github.run_id }}-${{ github.run_attempt }}
+          persist-credentials: false
+      # The comment event does not carry the PR's head branch; read it with the job's
+      # read-only token so the dispatcher can check it is a kiro/issue-N branch of this repo.
+      - name: Resolve the pull request
+        id: pr
+        if: github.event.issue.pull_request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.issue.number }}
+          REPO: ${{ github.repository }}
+        run: gh pr view "$PR" --repo "$REPO" --json headRefName,headRepository,headRepositoryOwner --jq '"head_ref=" + .headRefName + "\nhead_repo=" + .headRepositoryOwner.login + "/" + .headRepository.name' >> "$GITHUB_OUTPUT"
+      - name: Dispatch the owner's feedback
+        env:
+          KIRO_MODE: ${{ github.event.issue.pull_request && 'pr-feedback' || 'issue-feedback' }}
+          KIRO_TRIGGER: ${{ vars.KIRO_TRIGGER || '/factory' }}
+          KIRO_PR_HEAD_REF: ${{ steps.pr.outputs.head_ref }}
+          KIRO_PR_HEAD_REPO: ${{ steps.pr.outputs.head_repo }}
+          KIRO_WORKSPACE: ${{ github.workspace }}/trusted-main-${{ github.run_id }}-${{ github.run_attempt }}
+          KIROCREW_WEBHOOK_TOKEN: ${{ github.event.issue.pull_request && secrets.KIROCREW_WEBHOOK_TOKEN_IMPLEMENTER || secrets.KIROCREW_WEBHOOK_TOKEN }}
+          KIROCREW_WEBHOOK_SIGNING_SECRET: ${{ github.event.issue.pull_request && secrets.KIROCREW_WEBHOOK_SIGNING_SECRET_IMPLEMENTER || secrets.KIROCREW_WEBHOOK_SIGNING_SECRET }}
         run: python3 "$KIRO_WORKSPACE/.github/scripts/dispatch_kiro_event.py"
 
   repo-learn:

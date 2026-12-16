@@ -19,6 +19,19 @@ One agent, one job. Every handoff is a GitHub label event. Nothing polls except 
 
 The model column is the `model` field in each template (`claude-opus-5.5`, `claude-sonnet-5.5`); the roles that write or judge code get Opus, the ones that read and summarize get Sonnet. Override it per role in `templates/agent.local/` ([doc 08](08-customizing-the-agents.md)). Each role is its own webhook source on the Kiro Crew Webhooks page, routed to its own template, so a job never runs with another role's rules. Each run is an ephemeral session; the reviewer never reads the implementer's session and judges only what is on GitHub. The labels each role reads and writes are listed in [doc 02](02-how-it-works.md#the-labels).
 
+
+## Giving feedback with a comment
+
+You never need a script or a label to answer an agent. Start a new comment with `/factory` and write what you want:
+
+| Where | Example | What happens |
+|---|---|---|
+| A held issue (`kiro-needs-owner`, a `BLOCKING:` question) | `/factory yes, Claude only; GPT shows "images not supported"` | The planner posts an amended spec with a `## Amendment` section and starts the implementer |
+| An issue whose PR is blocked on a missing file | `/factory also change frontend/src/api/agent.ts` | The planner amends the spec, points the PR at it (new `Spec-SHA256:`), and restarts the implementer |
+| A delivery PR | `/factory rename the button to Attach` | The implementer makes that change, pushes, and starts a new review round |
+
+Rules: only **your** new comments count, the comment must **start** with the trigger, and a comment that reads like an agent's post (`## Intent`, `VERDICT:`, `DECISION:`, a gate or eval marker) is refused. The agents post with your login, so every agent prompt forbids starting a comment with a slash command. One agent per delivery still holds, and the round limit still counts. Each `/factory` comment is one agent run and costs credits. To use another word, set the repository variable `KIRO_TRIGGER` (for example `/kiro`). `scripts/amend-spec.sh` stays as the terminal route.
+
 ## Lessons: how the factory learns
 
 The agents keep no memory between runs. Each repository can keep lessons instead, in `.github/kiro-lessons.md` on its default branch:
