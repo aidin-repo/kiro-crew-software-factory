@@ -44,7 +44,7 @@ def test_spec_without_files_block_is_refused():
 
 def test_spec_hash_matches_the_agents_convention():
     assert amend.spec_hash(BODY) == hashlib.sha256(BODY.encode()).hexdigest()
-    assert amend.spec_hash(BODY + "\n") == hashlib.sha256(BODY.encode()).hexdigest()
+    assert amend.spec_hash(BODY + "\n") == hashlib.sha256((BODY + "\n").encode()).hexdigest()  # as the gate
 
 
 def test_replace_spec_lines():

@@ -44,10 +44,9 @@ FORBIDDEN_FILES = ("AGENTS.md", "CLAUDE.md", "CLAUDE.local.md")
 
 
 def spec_hash(body: str) -> str:
-    """SHA-256 of a comment body the way the implementer and reviewer compute it: the
-    body as GitHub returns it, without one trailing newline."""
-    text = body[:-1] if body.endswith("\n") else body
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+    """SHA-256 of a comment body exactly as GitHub returns it: the same as the gate's
+    ``kiro_gate.sha256_text``, which decides whether the PR's Spec-SHA256 line is right."""
+    return hashlib.sha256((body or "").encode("utf-8")).hexdigest()
 
 
 def check_path(path: str) -> str | None:
