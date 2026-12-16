@@ -16,8 +16,14 @@ What the page shows:
 | Evals | `backend/evals.py` + the `software-factory-evaluator` agent | Pick a delivery PR and press Run eval: script checks over every run plus an Opus judge; a drawer shows the score, findings with evidence, one fix each, what the owner still has to do, the per-agent scores and the raw script checks |
 | Infrastructure | `gh api` + gateway files | Actions runner, inbound-webhook switch, sources, installed templates, recent workflow runs |
 
+![Board tab: headline numbers, stage columns, and shipped cards with one bar per agent hop](../../docs/images/app-board.png)
+
 Clicking a board card opens the issue's timeline of hops with links to the issue, PR
 and docs PR; each hop opens its transcript.
+
+![Agent runs tab with the run drawer open on Steps: each tool call of the implementer on #167 with its command and time](../../docs/images/app-agent-runs-steps.png)
+
+![Agents tab: one card per agent template with runs, average and p90 duration, average credits and model, plus runs and credits per day](../../docs/images/app-agents.png)
 
 How the trace gets its timings: kiro-cli writes `tool_call` and `tool_result` together
 when a tool finishes, so those two stamps are equal. The span start is the
@@ -26,6 +32,8 @@ when a tool finishes, so those two stamps are equal. The span start is the
 between one tool's end and the next tool's request, with the assistant text produced in
 that gap as its output. Credits exist per turn only (`usage_summary`), so they sit on
 the turn span. The Trace view has no judge and no scores: it is the real run, read back. Judging is the Evals tab's job.
+
+![Run drawer on Trace: the planner's run on #167 as a span tree on one time axis, with model thoughts and tool calls sized by their real duration](../../docs/images/app-run-trace.png)
 
 ## The headline numbers
 
@@ -51,6 +59,10 @@ A finished webhook session leaves `session_map.json`, so runs are joined to thei
 An eval scores one delivery PR end to end, in the spirit of trace and session
 evaluators such as Amazon Bedrock AgentCore Evaluations, but on this host and over the
 whole pipeline rather than one agent.
+
+![Evals tab: PR picker, model, effort and judge check, then one row per eval with score, runs, pipeline credits, waits and script checks](../../docs/images/app-evals.png)
+
+![Eval drawer for PR #165, 58/100 needs-work: run totals, the judge's summary, then findings F1 to F4, each with severity, agent, evidence, fix type, target file and the exact change](../../docs/images/app-eval-detail.png)
 
 ```
 Run eval (PR #)
@@ -99,6 +111,8 @@ Run eval (PR #)
 | Settings: auto-eval | When on, every 10 minutes queues one eval for a delivery PR merged after you switched it on; stops for the day at the daily credit cap (default 30) | — |
 | Settings: credit cap per eval | Stops an evaluator run that passes this many credits (default 15; checked while it runs, so it can overshoot by one poll) | — |
 | Settings: CloudWatch | After each finished eval, sends numbers only (score, credits, waits, rounds, refusals, findings by severity, pass rate per agent) as OTLP metrics `kiro_factory.eval.*` to the CloudWatch agent at `127.0.0.1:4318`. On by default; the result shows in the eval's header | metrics, no text |
+
+![Repeated problems: findings seen on two or more PRs, grouped by agent, fix type and target file, with the PRs and severities behind each](../../docs/images/app-repeated-problems.png)
 
 **Keeping the lessons file small.** Every lesson is added to the prompt of each role it names, so the file costs credits on every run. Four guards:
 
