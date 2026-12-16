@@ -223,7 +223,8 @@ def test_evals_runner_records_bad_reply_and_frees_slot(tmp_path):
     runner = evals.Evals(tmp_path, fake_collect, gateway=FakeGateway("I could not decide."))
     first = runner.start("o/r", 5)
     st = wait_done(runner, first["id"])
-    assert st["state"] == "failed" and "no JSON report" in st["error"]
+    assert st["state"] == "failed" and "without its JSON report" in st["error"]
+    assert "I could not decide." in st["error"]
     assert "id" in runner.start("o/r", 6)
 
 
