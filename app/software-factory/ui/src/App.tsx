@@ -892,7 +892,7 @@ type EvalNumbers = { runs: number; credits: number; agent_ms: number; wall_s: nu
 type EvalScore = { agent: string; check: string; result: string; evidence: string }
 type EvalFinding = { id: string; severity: string; agent: string; what: string; evidence: string; fix: { type: string; target: string; change: string } }
 type EvalReport = { summary: string; overall: { score: number | null; verdict: string }; scores: EvalScore[]; findings: EvalFinding[]; human_steps: string[] }
-type EvalRow = { id: string; repo: string; pr: number; state: string; started_at: number | null; finished_at: number | null; error?: string | null; numbers?: EvalNumbers; credits?: number | null; score?: number | null; verdict?: string | null }
+type EvalRow = { id: string; repo: string; pr: number; model?: string; state: string; started_at: number | null; finished_at: number | null; error?: string | null; numbers?: EvalNumbers; credits?: number | null; score?: number | null; verdict?: string | null }
 type EvalFull = EvalRow & { awaiting_approval?: boolean; checks?: EvalCheck[]; report?: EvalReport; hops?: { n: number; agent: string; kind: string; outcome: string; duration_ms: number; credits: number; tool_calls: number }[] }
 
 const LEVEL_TONE: Record<string, string> = { pass: 'var(--ok)', warn: 'var(--warn)', fail: 'var(--danger)', info: 'var(--info)', 'n/a': 'var(--muted)', high: 'var(--danger)', medium: 'var(--warn)', low: 'var(--info)' }
@@ -907,6 +907,17 @@ function EvalsView({ state, api }: { state: State; api: ReturnType<typeof useApp
   const [starting, setStarting] = useState(false)
   const [open, setOpen] = useState<string | null>(null)
   const [serverRunning, setServerRunning] = useState<string | null>(null)
+  const [models, setModels] = useState<{ models: string[]; default: string; source: string; error: string } | null>(null)
+  const [model, setModel] = useState('')
+  useEffect(() => {
+    void (async () => {
+      try {
+        const m = (await api.get(`${API}/evals/models`)) as { models: string[]; default: string; source: string; error: string }
+        setModels(m)
+        setModel(prev => prev || m.default)
+      } catch { /* the picker keeps the agent's default */ }
+    })()
+  }, [api])
   const load = useCallback(async () => {
     try {
       const d = (await api.get(`${API}/evals`)) as { evals: EvalRow[]; judge_problem: string; running?: string | null }
@@ -932,7 +943,7 @@ function EvalsView({ state, api }: { state: State; api: ReturnType<typeof useApp
     if (!n) { setErr('Pick a pull request first'); return }
     setStarting(true); setErr(null)
     try {
-      const d = (await api.post(`${API}/evals`, { pr: n, repo: state.repo })) as { id?: string; error?: string }
+      const d = (await api.post(`${API}/evals`, { pr: n, repo: state.repo, model })) as { id?: string; error?: string }
       if (d.error) setErr(d.error)
       await load()
     } catch (e) { setErr(e instanceof Error ? e.message : String(e)) } finally { setStarting(false) }
@@ -950,21 +961,27 @@ function EvalsView({ state, api }: { state: State; api: ReturnType<typeof useApp
             {prs.map(p => <option key={p.number} value={p.number}>#{p.number} {p.title.slice(0, 60)}</option>)}
           </select>
           <input aria-label="PR number" placeholder="or PR #" value={pr} onChange={e => setPr(e.target.value.replace(/\D/g, ''))} style={{ width: 90, background: 'var(--card)', color: 'var(--text)', border: '1px solid var(--border)', borderRadius: 6, padding: '5px 8px', font: 'inherit' }} />
+          <label htmlFor="sf-eval-model" style={{ color: 'var(--muted)', fontSize: 12 }}>Model</label>
+          <select id="sf-eval-model" value={model} onChange={e => setModel(e.target.value)} style={{ background: 'var(--bg-elevated)', color: 'var(--text)', border: '1px solid var(--border)', borderRadius: 6, padding: '5px 8px', font: 'inherit' }}>
+            {(models?.models ?? ['claude-opus-5.5']).map(m => <option key={m} value={m}>{m}{m === models?.default ? ' (default)' : ''}</option>)}
+          </select>
           <button className="sf-btn" disabled={starting || running} onClick={() => void start()} style={{ borderColor: 'var(--accent)', color: 'var(--accent)' }}>
             <Zap size={13} /> {running ? 'Eval running…' : starting ? 'Starting…' : 'Run eval'}
           </button>
         </div>
+        {models?.source === 'fallback' && <div style={{ fontSize: 11.5, color: 'var(--muted)', marginTop: 8 }}>Showing the default models only: the gateway's model list could not be read ({models.error || 'empty list'}).</div>}
         {problem && <div className="sf-warnbox" style={{ marginTop: 10, marginBottom: 0 }}><AlertTriangle size={13} style={{ verticalAlign: -2 }} /> Script checks will run, but the evaluator cannot start: {problem}.</div>}
         {err && <div className="sf-warnbox" style={{ marginTop: 10, marginBottom: 0 }}>{err}</div>}
       </Card></div>
       {rows.length === 0 ? <div className="sf-empty">No evals yet.</div> : (
         <table className="sf-table">
-          <thead><tr><th>PR</th><th>Started</th><th>State</th><th>Score</th><th>Runs</th><th>Pipeline credits</th><th>Waits</th><th>Checks</th><th>Eval credits</th><th /></tr></thead>
+          <thead><tr><th>PR</th><th>Started</th><th>Model</th><th>State</th><th>Score</th><th>Runs</th><th>Pipeline credits</th><th>Waits</th><th>Checks</th><th>Eval credits</th><th /></tr></thead>
           <tbody>
             {rows.map(r => (
               <tr key={r.id} onClick={() => setOpen(r.id)} style={{ cursor: 'pointer' }}>
                 <td className="sf-mono">#{r.pr}</td>
                 <td>{fmtTime(r.started_at)}</td>
+                <td className="sf-mono">{r.model || '–'}</td>
                 <td><Pill tone={r.state === 'done' ? 'var(--ok)' : evalBusy(r.state) ? 'var(--accent)' : r.state === 'collected' ? 'var(--warn)' : 'var(--danger)'}>{evalBusy(r.state) && <span className="sf-dot sf-pulse" style={{ background: 'var(--accent)', width: 7, height: 7 }} />}{r.state}</Pill></td>
                 <td>{r.score != null ? <b style={{ color: scoreTone(r.score) }}>{r.score}</b> : '–'} {r.verdict && <span style={{ color: 'var(--muted)', fontSize: 11 }}>{r.verdict}</span>}</td>
                 <td>{r.numbers?.runs ?? '–'}</td>
@@ -1000,7 +1017,7 @@ function EvalDrawer({ id, api, onClose }: { id: string; api: ReturnType<typeof u
   const rep = ev?.report
   const n = ev?.numbers
   return (
-    <Drawer wide title={<>Eval · PR #{ev?.pr ?? ''} {rep?.overall.score != null && <span style={{ color: scoreTone(rep.overall.score), marginLeft: 8 }}>{rep.overall.score}/100 {rep.overall.verdict}</span>}</>} sub={ev ? `${ev.repo} · ${ev.state}${ev.error ? ` · ${ev.error}` : ''}` : 'Loading…'} onClose={onClose}>
+    <Drawer wide title={<>Eval · PR #{ev?.pr ?? ''} {rep?.overall.score != null && <span style={{ color: scoreTone(rep.overall.score), marginLeft: 8 }}>{rep.overall.score}/100 {rep.overall.verdict}</span>}</>} sub={ev ? `${ev.repo} · ${ev.model || ''} · ${ev.state}${ev.error ? ` · ${ev.error}` : ''}` : 'Loading…'} onClose={onClose}>
       {!ev ? <div className="sf-empty">Loading…</div> : (
         <>
           {n && (

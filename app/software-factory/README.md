@@ -78,6 +78,7 @@ Run eval (PR #)
 * **Cost.** A trial on a 7-run PR (PR #148 on the test repository, a 200k-character
   pack) took 1 min 39 s and 4.15 credits, against 32.6 credits for the delivery itself.
 * **One at a time.** A second Run eval while one is going answers 409.
+* **Model.** Pick the evaluator's model next to Run eval. The list is the gateway's own (`GET /api/models`, what your account is served); the default is the agent's pin, `claude-opus-5.5`. Until the owner approves the `/api/models` permission, only the two template models are offered. The table and the report show which model judged.
 * **Needs:** the gateway's app secret and origin (handed to the backend at start) and
   the `spawn` permission. Without them the Evals tab still runs the script checks and
   says why the judge did not start.

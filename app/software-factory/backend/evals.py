@@ -32,6 +32,12 @@ from pathlib import Path
 from typing import Any, Callable
 
 EVALUATOR_AGENT = "software-factory-evaluator"
+#: The model the evaluator agent pins (agents/evaluator.json); used when none is picked.
+DEFAULT_MODEL = "claude-opus-5.5"
+#: Offered when the gateway's model list cannot be read (permission not approved yet,
+#: or kiro-cli signed out). The templates run on these two.
+FALLBACK_MODELS = ["claude-opus-5.5", "claude-sonnet-5.5"]
+MODEL_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,79}$")
 #: Hard bounds that keep one pack readable in a few read calls.
 TEXT_MAX = 1500
 RESULT_MAX = 600
@@ -630,8 +636,21 @@ class Gateway:
             detail = exc.read()[:400].decode("utf-8", "replace")
             raise RuntimeError(f"{method} {path}: HTTP {exc.code} {detail}") from exc
 
-    def spawn(self, task: str, label: str) -> str:
+    def models(self) -> list[str]:
+        """Model ids the gateway serves the signed-in account (GET /api/models)."""
+        res: Any = self._call("GET", "/api/models")
+        rows = res if isinstance(res, list) else (res.get("models") or res.get("data") or []) if isinstance(res, dict) else []
+        out = []
+        for row in rows:
+            name = row.get("name") or row.get("id") if isinstance(row, dict) else row
+            if isinstance(name, str) and MODEL_RE.match(name) and name not in out:
+                out.append(name)
+        return out
+
+    def spawn(self, task: str, label: str, model: str = "") -> str:
         res = self._call("POST", "/api/spawn", {
+            # An explicit per-spawn model wins over the agent's own pin.
+            **({"model": model} if model else {}),
             # "auto" is what the App Kit SDK passes for an app's own agent: without it the
             # run parks on the owner's spawn-approval prompt and the eval never starts.
             # The evaluator's tools are read, glob and grep only, so auto approves reads.
@@ -669,6 +688,31 @@ class Evals:
         self._lock = threading.Lock()
         self._running: str | None = None
         self._cancelled: set[str] = set()
+        self._models: tuple[float, dict[str, Any]] | None = None
+
+    def models(self) -> dict[str, Any]:
+        """The evaluator's model choices: the gateway's list, else a fallback."""
+        if self._models and time.time() - self._models[0] < 600:
+            return self._models[1]
+        try:
+            names = self.gateway.models()
+            out = {"models": names or list(FALLBACK_MODELS), "default": DEFAULT_MODEL,
+                   "source": "gateway" if names else "fallback", "error": ""}
+        except Exception as exc:  # noqa: BLE001 - offer the fallback and say why
+            out = {"models": list(FALLBACK_MODELS), "default": DEFAULT_MODEL, "source": "fallback",
+                   "error": _trunc(str(exc), 300)}
+        if DEFAULT_MODEL not in out["models"]:
+            out["models"] = [DEFAULT_MODEL, *out["models"]]
+        self._models = (time.time(), out)
+        return out
+
+    def valid_model(self, model: str) -> bool:
+        if not model:
+            return True
+        if not MODEL_RE.match(model):
+            return False
+        choices = self.models()
+        return choices["source"] != "gateway" or model in choices["models"]
 
     def recover(self) -> None:
         """After a backend restart: resume judging an eval whose run was started, and
@@ -747,7 +791,7 @@ class Evals:
             except (OSError, ValueError):
                 continue
             report = st.get("report") or {}
-            out.append({k: st.get(k) for k in ("id", "repo", "pr", "state", "started_at", "finished_at", "error", "numbers", "credits")}
+            out.append({k: st.get(k) for k in ("id", "repo", "pr", "model", "state", "started_at", "finished_at", "error", "numbers", "credits")}
                        | {"score": (report.get("overall") or {}).get("score"), "verdict": (report.get("overall") or {}).get("verdict")})
         return out
 
@@ -759,18 +803,19 @@ class Evals:
             return {"error": "unknown eval"}
 
     # -- run
-    def start(self, repo: str, pr: int) -> dict[str, Any]:
+    def start(self, repo: str, pr: int, model: str = "") -> dict[str, Any]:
         with self._lock:
             if self._running:
                 return {"error": f"eval {self._running} is still running", "code": "busy"}
             stamp = time.strftime("%Y%m%d-%H%M%S", time.gmtime())
             eval_id = f"{repo.split('/')[-1].lower()}-pr{pr}-{stamp}"
             self._running = eval_id
-        self._status(eval_id, id=eval_id, repo=repo, pr=pr, state="collecting", started_at=time.time())
-        threading.Thread(target=self._run, args=(eval_id, repo, pr), daemon=True).start()
+        self._status(eval_id, id=eval_id, repo=repo, pr=pr, model=model or DEFAULT_MODEL,
+                     state="collecting", started_at=time.time())
+        threading.Thread(target=self._run, args=(eval_id, repo, pr, model), daemon=True).start()
         return {"id": eval_id, "state": "collecting"}
 
-    def _run(self, eval_id: str, repo: str, pr: int) -> None:
+    def _run(self, eval_id: str, repo: str, pr: int, model: str = "") -> None:
         try:
             pack = self.collect(repo, pr)
             d = self._dir(eval_id)
@@ -793,7 +838,7 @@ class Evals:
             )
             if eval_id in self._cancelled:
                 return
-            run_id = self.gateway.spawn(task, f"Eval PR #{pr}")
+            run_id = self.gateway.spawn(task, f"Eval PR #{pr}", model)
             self._status(eval_id, spawn_id=run_id)
             self._judge(eval_id, run_id)
         except Exception as exc:  # noqa: BLE001 - record and free the slot

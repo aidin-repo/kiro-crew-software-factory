@@ -1463,6 +1463,8 @@ class Handler(BaseHTTPRequestHandler):
             elif route == "/evals":
                 self._json(200, {"evals": EVALS.list(), "running": EVALS.running(),
                                  "judge_problem": EVALS.gateway.problem(), "repo": FACTORY.config.repo})
+            elif route == "/evals/models":
+                self._json(200, EVALS.models())
             elif route.startswith("/evals/"):
                 try:
                     self._json(200, EVALS.get(route[len("/evals/"):]))
@@ -1504,7 +1506,11 @@ class Handler(BaseHTTPRequestHandler):
             if pr <= 0 or not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo):
                 self._json(400, {"error": "need a PR number and owner/name repo"})
                 return
-            res = EVALS.start(repo, pr)
+            model = str(body.get("model") or "").strip()
+            if not EVALS.valid_model(model):
+                self._json(400, {"error": f"unknown model {model[:80]!r}"})
+                return
+            res = EVALS.start(repo, pr, model)
             self._json(409 if res.get("code") == "busy" else 202, res)
         else:
             self._json(404, {"error": "not found"})

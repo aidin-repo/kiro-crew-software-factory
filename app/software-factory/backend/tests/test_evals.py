@@ -174,9 +174,13 @@ class FakeGateway:
     def problem(self):
         return ""
 
-    def spawn(self, task, label):
+    def spawn(self, task, label, model=""):
         self.tasks.append(task)
+        self.models_used = getattr(self, "models_used", []) + [model]
         return "run_1"
+
+    def models(self):
+        return getattr(self, "served", [])
 
     def status(self, run_id):
         return {"done": True, "result": self.reply, "credits": 12.5}
@@ -289,3 +293,30 @@ def test_cancel_stops_the_judge_and_frees_the_slot(tmp_path):
     time.sleep(0.1)
     assert runner.get(eval_id)["state"] == "cancelled"
     assert runner.cancel(eval_id)["error"] == "eval is not running"
+
+
+def test_model_choice_is_validated_and_passed_to_the_spawn(tmp_path):
+    reply = "```json\n" + json.dumps({"summary": "s", "overall": {"score": 90}, "scores": [], "findings": []}) + "\n```"
+    gw = FakeGateway(reply)
+    gw.served = ["auto", "claude-sonnet-5.5", "claude-haiku-5.5"]
+    runner = evals.Evals(tmp_path, fake_collect, gateway=gw)
+    choices = runner.models()
+    assert choices["source"] == "gateway" and choices["models"][0] == evals.DEFAULT_MODEL
+    assert runner.valid_model("claude-haiku-5.5") and runner.valid_model("")
+    assert not runner.valid_model("gpt-9") and not runner.valid_model("bad model; rm")
+    eval_id = runner.start("o/r", 9, "claude-haiku-5.5")["id"]
+    st = wait_done(runner, eval_id)
+    assert st["model"] == "claude-haiku-5.5" and gw.models_used == ["claude-haiku-5.5"]
+    assert runner.list()[0]["model"] == "claude-haiku-5.5"
+
+
+def test_models_fall_back_when_the_gateway_list_is_refused(tmp_path):
+    class Refused(FakeGateway):
+        def models(self):
+            raise RuntimeError("GET /api/models: HTTP 403 not approved")
+
+    runner = evals.Evals(tmp_path, fake_collect, gateway=Refused(""))
+    choices = runner.models()
+    assert choices["source"] == "fallback" and "403" in choices["error"]
+    assert choices["models"] == evals.FALLBACK_MODELS
+    assert runner.valid_model("any-model-id")  # unverifiable: the gateway refuses an unknown id itself
