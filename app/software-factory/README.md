@@ -16,8 +16,14 @@ What the page shows:
 | Evals | `backend/evals.py` + the `software-factory-evaluator` agent | Pick a delivery PR and press Run eval: script checks over every run plus an Opus judge; a drawer shows the score, findings with evidence, one fix each, what the owner still has to do, the per-agent scores and the raw script checks |
 | Infrastructure | `gh api` + gateway files | Actions runner, inbound-webhook switch, sources, installed templates, recent workflow runs |
 
+![Board tab: headline numbers, stage columns, and shipped cards with one bar per agent hop](../../docs/images/app-board.png)
+
 Clicking a board card opens the issue's timeline of hops with links to the issue, PR
 and docs PR; each hop opens its transcript.
+
+![Agent runs tab with the run drawer open on Steps: each tool call of the implementer on #167 with its command and time](../../docs/images/app-agent-runs-steps.png)
+
+![Agents tab: one card per agent template with runs, average and p90 duration, average credits and model, plus runs and credits per day](../../docs/images/app-agents.png)
 
 How the trace gets its timings: kiro-cli writes `tool_call` and `tool_result` together
 when a tool finishes, so those two stamps are equal. The span start is the
@@ -26,6 +32,8 @@ when a tool finishes, so those two stamps are equal. The span start is the
 between one tool's end and the next tool's request, with the assistant text produced in
 that gap as its output. Credits exist per turn only (`usage_summary`), so they sit on
 the turn span. The Trace view has no judge and no scores: it is the real run, read back. Judging is the Evals tab's job.
+
+![Run drawer on Trace: the planner's run on #167 as a span tree on one time axis, with model thoughts and tool calls sized by their real duration](../../docs/images/app-run-trace.png)
 
 ## The headline numbers
 
@@ -51,6 +59,8 @@ A finished webhook session leaves `session_map.json`, so runs are joined to thei
 An eval scores one delivery PR end to end, in the spirit of trace and session
 evaluators such as Amazon Bedrock AgentCore Evaluations, but on this host and over the
 whole pipeline rather than one agent.
+
+![Evals tab: PR picker, model, effort and judge check, then one row per eval with score, runs, pipeline credits, waits and script checks](../../docs/images/app-evals.png)
 
 ```
 Run eval (PR #)

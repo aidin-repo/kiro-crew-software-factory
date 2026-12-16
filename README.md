@@ -49,7 +49,11 @@ Everything runs on your machine. A self-hosted Actions runner turns each label e
 
 Labels tell you where an issue is; they don't tell you what the agents did. The optional **Software Factory** Kiro Crew app in [`app/software-factory`](app/software-factory/README.md) is the control room: a stage board of every `kiro-*` issue, each hop linked to the agent run that performed it (template, model, duration, credits, tool calls), a step-by-step view of a run's transcript while it is still executing, per-agent statistics, and the health of the runner, webhook sources and templates. It never labels, dispatches or merges.
 
+![The Software Factory app's Board tab: headline numbers (27 shipped, 92% gate pass, 1.26 review rounds per PR), the stage columns, and shipped cards with one colored bar per agent hop](docs/images/app-board.png)
+
 Its **Evals** tab grades the factory itself. Pick a delivery PR and press **Run eval**: a script joins every agent run with the PR's GitHub record and checks the facts (tests left to CI, refused commands, cut-off output, `/tmp` files, label conflicts, waits), then a read-only evaluator agent (Opus by default, model and effort selectable) scores each agent and suggests one fix per problem. From there you can compare two judge models on one PR, re-run a test set of PRs after a prompt change and watch the trend, see problems that repeat across PRs, turn a finding into a `kiro-learn` lesson PR, post the report as a PR comment, auto-evaluate merged PRs under a daily credit cap, and send the scores (numbers only) to CloudWatch. A 7-run PR costs about 4 to 7 credits to evaluate. Details: [Evals](app/software-factory/README.md#evals).
+
+![The Evals tab: PR picker, model and effort, judge check, and the list of evals with score, runs, pipeline credits and script checks per PR](docs/images/app-evals.png)
 
 You answer agents with comments: start a new issue or PR comment with `/factory` ([doc 03](docs/03-delivery-lifecycle.md#giving-feedback-with-a-comment)).
 
