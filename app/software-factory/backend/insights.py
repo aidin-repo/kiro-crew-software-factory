@@ -459,9 +459,19 @@ def pending_pr(open_prs: list[dict[str, Any]]) -> dict[str, Any] | None:
 
 
 def open_learn_prs(gh: Callable[[list[str]], str], repo: str) -> list[dict[str, Any]]:
-    out = gh(["pr", "list", "--repo", repo, "--label", "kiro-learn", "--state", "open", "--limit", "20",
-              "--json", "number,url,title,body,headRefName"])
-    return json.loads(out or "[]")
+    """Open lessons PRs, read from the REST pulls list, which sees a PR the moment it exists.
+
+    `gh pr list --label` goes through search, which can miss a PR opened seconds ago, and
+    two clicks in a row then opened two PRs that overwrite each other's lessons."""
+    out = gh(["api", f"repos/{repo}/pulls?state=open&per_page=100"])
+    rows = []
+    for p in json.loads(out or "[]"):
+        head = ((p.get("head") or {}).get("ref")) or ""
+        labels = {lab.get("name") for lab in p.get("labels") or []}
+        if head.startswith("kiro/learn-") or "kiro-learn" in labels:
+            rows.append({"number": p.get("number"), "url": p.get("html_url"), "title": p.get("title") or "",
+                         "body": p.get("body") or "", "headRefName": head})
+    return rows
 
 
 def _file_at(gh: Callable[[list[str]], str], repo: str, ref: str) -> tuple[str, str | None]:

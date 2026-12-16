@@ -153,9 +153,10 @@ class FakeRepo:
             content = next(a for a in args if a.startswith("content="))[len("content="):]
             self.files[branch] = base64.b64decode(content).decode()
             return "{}"
+        if args[:2] == ["api", "repos/o/r/pulls?state=open&per_page=100"]:
+            return json.dumps([{"number": p["number"], "html_url": p["url"], "title": p["title"], "body": p["body"],
+                                "head": {"ref": p["headRefName"]}, "labels": []} for p in self.prs if p["state"] == "OPEN"])
         if args[:2] == ["pr", "list"]:
-            if "open" in args:
-                return json.dumps([p for p in self.prs if p["state"] == "OPEN"])
             return json.dumps(self.prs + self.prs_ever)
         if args[:2] == ["pr", "create"]:
             n = 200 + len(self.prs)
@@ -412,4 +413,4 @@ def test_open_lesson_pr_returns_similar_instead_of_writing():
     dup = finding("F1", "implementer", "lesson", "", change="When lint fails run the same command on the base commit and quote both results.")
     res = insights.open_lesson_pr(gh, "o/r", {"pr": 190, "repo": "o/r", "model": "m"}, dup)
     assert res["code"] == "similar" and res["similar"]["id"] == "L-002"
-    assert [w for w in writes if w[:2] != ["api", "repos/o/r"]] == []
+    assert [w for w in writes if "-X" in w or w[:2] in (["pr", "create"], ["pr", "edit"])] == []
