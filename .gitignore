@@ -17,3 +17,6 @@ __pycache__/
 
 # OS files
 .DS_Store
+
+# gh CLI state written when gh runs from this folder
+.local/
