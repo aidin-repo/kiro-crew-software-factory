@@ -53,6 +53,7 @@ You do not need any dashboard. The labels are the status:
 |---|---|
 | Which stage | Label on the issue, then on the PR |
 | Implementer blocked on a path outside the `files` block | Comment on the issue naming the path; run `scripts/amend-spec.sh OWNER/REPO <issue> --add <path>` to amend the spec and restart it |
+| Label applied twice while an agent works | The dispatcher skips the second run (`Skipped: ... still running` in the workflow log); one agent per delivery |
 | Planner held it | `kiro-needs-owner`; reason under Open questions in its comment |
 | Reviewer's conclusion | The `VERDICT:` review on the PR |
 | Why the gate passed or parked | The "Delivery gate" comment on the PR |

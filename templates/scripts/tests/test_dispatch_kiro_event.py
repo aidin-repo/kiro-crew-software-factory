@@ -1279,3 +1279,44 @@ def test_repo_learn_date_override_is_validated(tmp_path):
 
 def test_kiro_learn_is_a_lifecycle_label():
     assert "kiro-learn" in dispatch.LIFECYCLE_LABELS
+
+
+# --- one agent per delivery ----------------------------------------------------
+
+
+def guard_env(tmp_path, live=(), **overrides):
+    session_map = tmp_path / "session_map.json"
+    session_map.write_text(json.dumps({key: {"sid": "s"} for key in live}))
+    return environment(tmp_path, KIRO_DISPATCH_GUARD_DIR=str(tmp_path / "guard"),
+                       KIROCREW_SESSION_MAP=str(session_map), **overrides)
+
+
+def test_guard_blocks_a_second_implementer_while_the_first_is_live(tmp_path):
+    env = guard_env(tmp_path, KIRO_MODE="pr-changes", GITHUB_EVENT_NAME="pull_request_target")
+    event = labelled_pr_event(label="kiro-changes-requested")
+    payload = {"sessionKey": "hook:github:pr-changes:o:r:111:1"}
+    dispatch.record_dispatch("pr-changes", event, env, payload, now=1000.0)
+    # Within the fresh window it blocks even before the gateway lists the session.
+    assert "implementer on delivery issue #42" in dispatch.running_elsewhere("pr-changes", event, env, now=1060.0)
+    # issue-implement on the same delivery issue counts as the same implementer.
+    issue_env = guard_env(tmp_path, live=["hook:github:pr-changes:o:r:111:1"], KIRO_MODE="issue-implement")
+    assert "still running" in dispatch.running_elsewhere("issue-implement", implement_event(), issue_env, now=1500.0)
+
+
+def test_guard_lets_the_next_run_start_once_the_session_ended(tmp_path):
+    event = labelled_pr_event(label="kiro-changes-requested")
+    env = guard_env(tmp_path, live=[])
+    dispatch.record_dispatch("pr-changes", event, env, {"sessionKey": "hook:github:pr-changes:o:r:111:1"}, now=1000.0)
+    assert dispatch.running_elsewhere("pr-changes", event, env, now=1500.0) is None
+    # A live but very old record never blocks.
+    stale = guard_env(tmp_path, live=["hook:github:pr-changes:o:r:111:1"])
+    assert dispatch.running_elsewhere("pr-changes", event, stale, now=1000.0 + dispatch.GUARD_MAX_SECONDS + 1) is None
+
+
+def test_guard_keeps_roles_apart_and_ignores_unguarded_modes(tmp_path):
+    env = guard_env(tmp_path, live=["hook:github:pr-changes:o:r:111:1"])
+    dispatch.record_dispatch("pr-changes", labelled_pr_event(label="kiro-changes-requested"), env,
+                             {"sessionKey": "hook:github:pr-changes:o:r:111:1"}, now=1000.0)
+    assert dispatch.running_elsewhere("pr-review-round", labelled_pr_event(), env, now=1010.0) is None
+    assert dispatch.guard_key("issue-task", issue_event(), env) is None
+    assert dispatch.guard_key("issue-deliver", issue_event(), env) is None

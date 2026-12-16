@@ -399,7 +399,9 @@ def instructions(mode, issue_number, approver=None, merge_enabled=False):
             "starts the implementer on the specification you just wrote. Withhold approval "
             "ONLY in these cases: the issue is too vague to specify at all, or the change "
             "would touch .github, credentials, deployment or infrastructure, or it deletes "
-            "data or alters authentication or authorization. In those cases apply the label "
+            "data or alters authentication or authorization, or an open question decides what gets built "
+            "(a behaviour, a limit, a default the owner did not state; mark it BLOCKING: under "
+            "`## Open questions`). A mere suggestion does not count. In those cases apply the label "
             "kiro-needs-owner instead, put the reason in the FIRST line of your final report "
             "and under `## Open questions`, and the owner will read the specification and "
             "apply kiro-approved themselves. Apply no other label and remove none."
@@ -1101,6 +1103,95 @@ def write_inbox_record(record, environment):
     return destination
 
 
+# --- one agent per delivery ---------------------------------------------------
+#
+# A label applied twice (by hand, or by a retry) used to start a second agent on the same
+# delivery while the first was still working: on PR #165 two implementers coded the same
+# fix at once. The dispatcher now keeps one small record per (repository, role, delivery
+# issue) naming the session it started, and refuses a new dispatch while that session is
+# still live in the gateway's session map. The gateway drops a hook session from the map
+# when its turn ends, so a finished run never blocks the next one.
+
+GUARDED_MODES = frozenset({"issue-implement", "pr-changes", "pr-review-round", "pr-approve"})
+#: A record younger than this blocks even before the gateway lists the session.
+GUARD_FRESH_SECONDS = 120
+#: A record older than this never blocks (a crashed run must not hold a delivery forever).
+GUARD_MAX_SECONDS = 3600
+
+
+def guard_dir(environment):
+    configured = environment.get("KIRO_DISPATCH_GUARD_DIR")
+    return Path(configured) if configured else Path.home() / ".kiro-factory" / "dispatch-guard"
+
+
+def session_map_path(environment):
+    configured = environment.get("KIROCREW_SESSION_MAP")
+    if configured:
+        return Path(configured)
+    home = environment.get("KIROCREW_HOME")
+    return (Path(home) if home else Path.home() / ".kiro" / "crew") / "session_map.json"
+
+
+def guard_key(mode, event, environment):
+    """(record file name, human label) for a guarded mode, or None."""
+    if mode not in GUARDED_MODES:
+        return None
+    repository = require_string(environment, "GITHUB_REPOSITORY")
+    if mode == "issue-implement":
+        issue = event_summary(event)["number"]
+    else:
+        issue = delivery_issue_number(event.get("pull_request"))
+    if type(issue) is not int:
+        return None
+    role = ROLE_FOR_MODE[mode]
+    name = "{}__{}__issue-{}.json".format(repository.replace("/", "__"), role, issue)
+    return name, "{} on delivery issue #{}".format(role, issue)
+
+
+def live_sessions(environment):
+    try:
+        with open(session_map_path(environment), encoding="utf-8") as source:
+            data = json.load(source)
+        return set(data) if isinstance(data, dict) else set()
+    except (OSError, ValueError):
+        return None
+
+
+def running_elsewhere(mode, event, environment, now=None):
+    """Why this dispatch must not start a second agent, or None."""
+    key = guard_key(mode, event, environment)
+    if not key:
+        return None
+    try:
+        with open(guard_dir(environment) / key[0], encoding="utf-8") as source:
+            record = json.load(source)
+    except (OSError, ValueError):
+        return None
+    age = (now or time.time()) - float(record.get("at") or 0)
+    session = str(record.get("sessionKey") or "")
+    if age < 0 or age > GUARD_MAX_SECONDS:
+        return None
+    if age < GUARD_FRESH_SECONDS:
+        return "{} was started {}s ago by session {}".format(key[1], int(age), session)
+    live = live_sessions(environment)
+    if live is not None and session in live:
+        return "{} is still running in session {} (started {} min ago)".format(key[1], session, int(age // 60))
+    return None
+
+
+def record_dispatch(mode, event, environment, payload, now=None):
+    key = guard_key(mode, event, environment)
+    if not key:
+        return
+    directory = guard_dir(environment)
+    directory.mkdir(parents=True, exist_ok=True)
+    target = directory / key[0]
+    temporary = target.with_suffix(".tmp")
+    with open(temporary, "w", encoding="utf-8") as sink:
+        json.dump({"sessionKey": payload["sessionKey"], "mode": mode, "at": now or time.time()}, sink)
+    os.replace(temporary, target)
+
+
 def main():
     try:
         with open(require_string(os.environ, "GITHUB_EVENT_PATH"), encoding="utf-8") as source:
@@ -1110,7 +1201,17 @@ def main():
             print("Delivery inbox record written: {}".format(destination.name))
             return
         payload = build_payload(event, os.environ)
+        mode = os.environ.get("KIRO_MODE", "")
+        busy = running_elsewhere(mode, event, os.environ)
+        if busy:
+            print("Skipped: {}. One agent per delivery; the label stays, so re-apply it after "
+                  "that run ends if it is still needed.".format(busy))
+            return
         send_payload(payload, os.environ)
+        try:
+            record_dispatch(mode, event, os.environ, payload)
+        except OSError as error:
+            print("Warning: could not record the dispatch for the one-agent guard: {}".format(error))
     except (DispatchError, OSError, json.JSONDecodeError) as error:
         raise SystemExit("Refusing Kiro Crew dispatch: {}".format(error)) from error
 

@@ -71,7 +71,7 @@ Everything runs on your machine with your GitHub login, so the PR, the review an
 | `kiro-plan` | issue | Write a spec only; the owner approves by hand |
 | `kiro-deliver` | issue | Write a spec and approve it automatically |
 | `kiro-approved` | issue | Spec approved; implementer starts |
-| `kiro-needs-owner` | issue | Planner held: too vague, or touches infra, credentials, auth or data deletion. Read the spec, then apply `kiro-approved` yourself; the `issue-implement` job then removes `kiro-needs-owner` and `kiro-deliver` |
+| `kiro-needs-owner` | issue | Planner held: too vague, touches infra, credentials, auth or data deletion, or a `BLOCKING:` open question decides what gets built. Read the spec, then apply `kiro-approved` yourself; the `issue-implement` job then removes `kiro-needs-owner` and `kiro-deliver` |
 | `kiro-task` | issue | Fast lane: implement the issue text directly, no spec, no review, no gate |
 | `kiro-review` | PR | Waiting for the reviewer |
 | `kiro-changes-requested` | PR | Reviewer found problems; implementer fixes (at most 3 rounds) |
