@@ -157,6 +157,7 @@ The folders are `templates/` (workflow, dispatcher, gate, tests, agent prompts),
 | Script | Does |
 |---|---|
 | `install-agent.sh` | Copies the seven templates into `~/.kiro/agents/`; files in `templates/agent.local/` override them; `--keep` protects in-place edits |
+| `amend-spec.sh` | Adds files (or a design note) to an approved spec, rehashes it, points the PR at it and restarts the implementer. Run it when the implementer blocks on a path outside the files block |
 | `install-app.sh` | Builds, installs, trusts and enables the Software Factory app on this gateway host |
 | `setup-gateway.sh` | Writes the unattended auto-approve rules, checks program paths and the credential helper, prints the fixes |
 | `setup-github.sh OWNER/REPO` | Creates the labels, stores the twelve webhook secrets |
