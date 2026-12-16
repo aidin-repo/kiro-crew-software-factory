@@ -1,8 +1,8 @@
 {
   "name": "software-factory",
-  "version": "0.9.1",
+  "version": "0.10.0",
   "displayName": "Software Factory",
-  "description": "The control room for the label-driven delivery pipeline. Watches a GitHub repository's kiro-* issues and pull requests as a stage board, joins every hop to the Kiro Crew agent run that performed it (template, model, duration, credits, tool calls), lets you open a run's transcript while it is still executing, and shows the health of the runner, webhook sources and installed templates. Observes only; it never labels, dispatches or merges. Its one action is Run eval: a read-only evaluator agent scores one delivery PR end to end from its full trace and recommends fixes.",
+  "description": "The control room for the label-driven delivery pipeline. Watches a GitHub repository's kiro-* issues and pull requests as a stage board, joins every hop to the Kiro Crew agent run that performed it (template, model, duration, credits, tool calls), lets you open a run's transcript while it is still executing, and shows the health of the runner, webhook sources and installed templates. Observes only; it never labels, dispatches or merges. Its actions all sit on the Evals tab: a read-only evaluator agent scores delivery PRs end to end from their full traces and recommends fixes, and, on your click, a finding becomes a lesson PR or the report a PR comment.",
   "author": "aidin-repo",
   "license": "MIT-0",
   "iconPath": "assets/icon.png",
@@ -21,7 +21,7 @@
     "Per-agent statistics: runs, failures, average and p90 duration, average credits, model",
     "Infrastructure health: Actions runner, inbound-webhook switch, sources, installed templates, recent workflow runs",
     "Keeps its own run ledger so history outlives the gateway's 50-run ring",
-    "Evals: one button scores a delivery PR end to end (script checks plus an Opus judge over every run and the GitHub record) and lists findings with evidence and one fix each"
+    "Evals: score a delivery PR end to end, queue several, compare two judge models, re-run a test set, see trends and repeated problems, turn a finding into a lesson PR, post the report to the PR, auto-eval merged PRs under a daily credit cap, and send scores to CloudWatch"
   ],
   "agents": [
     "agents/evaluator.json"

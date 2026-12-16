@@ -83,6 +83,25 @@ Run eval (PR #)
   the `spawn` permission. Without them the Evals tab still runs the script checks and
   says why the judge did not start.
 
+### Evals tab, everything on it
+
+| Control | What it does | Writes |
+|---|---|---|
+| Run eval / Add to queue | Queues one eval; evals run one at a time, oldest first, and the queue survives an app restart | nothing outside the app |
+| Model, Effort | The judge model (the gateway's list for your account) and its reasoning effort | — |
+| Run judge check | Queues the same PR on two models; open one result and use **Compare with** to see where the judges agree, check by check | — |
+| Run test set | Queues every PR in the test set (Settings) as one group; **Trends** shows each group's average score and pass rate per agent, so a prompt change can be measured | — |
+| Trends | Score per PR over time, and every test-set run | — |
+| Repeated problems | Findings and script checks seen on two or more PRs (newest eval per PR), most widespread first | — |
+| Propose as lesson PR | Turns one finding into a `.github/kiro-lessons.md` entry on branch `kiro/learn-eval-<pr>-<time>` and opens a PR with your `gh` login; `learn-check` validates it and you merge or close it. Refused up front if the lesson would fail learn-check (hidden text, outside links, credentials, merge or `kiro-needs-owner` wording, over 30 lessons) | a branch and a PR in the watched repo |
+| Post to PR | Posts the score, summary, findings and owner steps as one PR comment (marked `<!-- kiro-eval -->`); no evidence or tool output | one PR comment |
+| Settings: auto-eval | When on, every 10 minutes queues one eval for a delivery PR merged after you switched it on; stops for the day at the daily credit cap (default 30) | — |
+| Settings: credit cap per eval | Stops an evaluator run that passes this many credits (default 15; checked while it runs, so it can overshoot by one poll) | — |
+| Settings: CloudWatch | After each finished eval, sends numbers only (score, credits, waits, rounds, refusals, findings by severity, pass rate per agent) as OTLP metrics `kiro_factory.eval.*` to the CloudWatch agent at `127.0.0.1:4318`. On by default; the result shows in the eval's header | metrics, no text |
+
+Auto-eval is **off** until you switch it on, because it spends credits on every merge.
+Writes to GitHub happen only on your click, with your own `gh` login.
+
 ## Install
 
 On the gateway host that runs the pipeline (for a remote factory, the EC2 box), as the

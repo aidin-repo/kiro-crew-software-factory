@@ -559,7 +559,7 @@ def parse_report(text: str) -> dict[str, Any] | None:
                 "agent": _trunc(f.get("agent", ""), 40), "what": _trunc(f.get("what", ""), 600),
                 "evidence": _trunc(f.get("evidence", ""), 800),
                 "fix": {"type": _trunc(fix.get("type", ""), 20), "target": _trunc(fix.get("target", ""), 200),
-                        "change": _trunc(fix.get("change", ""), 2000)},
+                        "change": _trunc(fix.get("change", ""), 2000), "role": _trunc(fix.get("role", ""), 20)},
             })
         return {
             "summary": _trunc(data.get("summary", ""), 1500),
@@ -648,10 +648,11 @@ class Gateway:
                 out.append(name)
         return out
 
-    def spawn(self, task: str, label: str, model: str = "") -> str:
+    def spawn(self, task: str, label: str, model: str = "", effort: str = "") -> str:
         res = self._call("POST", "/api/spawn", {
             # An explicit per-spawn model wins over the agent's own pin.
             **({"model": model} if model else {}),
+            **({"reasoning_effort": effort} if effort else {}),
             # "auto" is what the App Kit SDK passes for an app's own agent: without it the
             # run parks on the owner's spawn-approval prompt and the eval never starts.
             # The evaluator's tools are read, glob and grep only, so auto approves reads.
@@ -676,21 +677,93 @@ class Gateway:
 # ---------------------------------------------------------------------------
 
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,80}$")
+EFFORTS = ("", "low", "medium", "high", "xhigh", "max")
+BUSY = ("queued", "collecting", "judging")
+SOURCES = ("manual", "suite", "compare", "auto")
+DEFAULT_SETTINGS: dict[str, Any] = {
+    "suite": [],               # PR numbers of the test set (option 2)
+    "auto_enabled": False,     # evaluate every merged delivery PR (option 3)
+    "auto_daily_credits": 30.0,
+    "auto_model": "",          # "" = the agent's pin
+    "auto_since": None,        # only PRs merged after auto was switched on
+    "effort": "",              # reasoning effort for new evals (option 6)
+    "eval_credit_cap": 15.0,   # stop an evaluator run past this many credits (0 = no cap)
+    "cloudwatch": True,        # send scores (numbers only) to the local OTLP endpoint (option 7)
+}
 
 
 class Evals:
-    """One eval at a time: collect, judge, store. State lives in ``evals/<id>/``."""
+    """A queue of evals, run one at a time: collect, judge, store.
+
+    State lives in ``evals/<id>/status.json``; the queue is simply every status in
+    state ``queued``, oldest first, so it survives a backend restart.
+    """
 
     def __init__(self, data_dir: Path, collect: Callable[[str, int], dict[str, Any]],
-                 gateway: Gateway | None = None) -> None:
+                 gateway: Gateway | None = None, on_done: Callable[[dict[str, Any]], None] | None = None,
+                 poll_s: float = 4.0) -> None:
         self.root = data_dir / "evals"
         self.collect = collect
         self.gateway = gateway or Gateway()
+        self.on_done = on_done
+        self.poll_s = poll_s
         self._lock = threading.Lock()
+        self._wake = threading.Event()
         self._running: str | None = None
         self._cancelled: set[str] = set()
+        self._resume: list[tuple[str, str]] = []
+        self._worker: threading.Thread | None = None
         self._models: tuple[float, dict[str, Any]] | None = None
+        self._seq = 0
 
+    # -- settings
+    def settings(self) -> dict[str, Any]:
+        try:
+            saved = json.loads((self.root / "settings.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            saved = {}
+        return {**DEFAULT_SETTINGS, **{k: v for k, v in saved.items() if k in DEFAULT_SETTINGS}}
+
+    def update_settings(self, changes: dict[str, Any]) -> dict[str, Any]:
+        cur = self.settings()
+        errors = []
+        for key, value in changes.items():
+            if key == "suite":
+                try:
+                    nums = sorted({int(x) for x in value})[:20]
+                except (TypeError, ValueError):
+                    errors.append("suite must be a list of PR numbers")
+                    continue
+                cur["suite"] = [n for n in nums if n > 0]
+            elif key in ("auto_enabled", "cloudwatch"):
+                was = cur[key]
+                cur[key] = bool(value)
+                if key == "auto_enabled" and cur[key] and not was:
+                    cur["auto_since"] = time.time()
+            elif key in ("auto_daily_credits", "eval_credit_cap"):
+                try:
+                    cur[key] = max(0.0, min(1000.0, float(value)))
+                except (TypeError, ValueError):
+                    errors.append(f"{key} must be a number")
+            elif key == "effort":
+                if value not in EFFORTS:
+                    errors.append("effort must be one of " + ", ".join(e or "default" for e in EFFORTS))
+                else:
+                    cur["effort"] = value
+            elif key == "auto_model":
+                if value and not self.valid_model(str(value)):
+                    errors.append(f"unknown model {str(value)[:60]!r}")
+                else:
+                    cur["auto_model"] = str(value or "")
+        if errors:
+            return {"error": "; ".join(errors)}
+        self.root.mkdir(parents=True, exist_ok=True)
+        tmp = self.root / "settings.json.tmp"
+        tmp.write_text(json.dumps(cur, indent=1), encoding="utf-8")
+        os.replace(tmp, self.root / "settings.json")
+        return cur
+
+    # -- models
     def models(self) -> dict[str, Any]:
         """The evaluator's model choices: the gateway's list, else a fallback."""
         # A real list is kept 10 minutes; a fallback is retried after one.
@@ -705,6 +778,7 @@ class Evals:
                    "error": _trunc(str(exc), 300)}
         if DEFAULT_MODEL not in out["models"]:
             out["models"] = [DEFAULT_MODEL, *out["models"]]
+        out["efforts"] = list(EFFORTS)
         self._models = (time.time(), out)
         return out
 
@@ -716,42 +790,97 @@ class Evals:
         choices = self.models()
         return choices["source"] != "gateway" or model in choices["models"]
 
-    def recover(self) -> None:
-        """After a backend restart: resume judging an eval whose run was started, and
-        fail one that never got that far. Without this an eval left 'judging' by the
-        restart would block Run eval forever."""
+    # -- storage
+    def _dir(self, eval_id: str) -> Path:
+        if not ID_RE.match(eval_id):
+            raise ValueError("bad eval id")
+        return self.root / eval_id
+
+    def _status(self, eval_id: str, **fields: Any) -> dict[str, Any]:
+        path = self._dir(eval_id) / "status.json"
+        with self._lock:
+            try:
+                cur = json.loads(path.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                cur = {}
+            cur.update(fields)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = path.with_suffix(f".{threading.get_ident()}.tmp")
+            tmp.write_text(json.dumps(cur, indent=1), encoding="utf-8")
+            os.replace(tmp, path)
+        return cur
+
+    def all(self) -> list[dict[str, Any]]:
+        out = []
         for path in self.root.glob("*/status.json"):
             try:
-                st = json.loads(path.read_text(encoding="utf-8"))
+                out.append(json.loads(path.read_text(encoding="utf-8")))
             except (OSError, ValueError):
                 continue
-            if st.get("state") not in ("collecting", "judging"):
-                continue
-            eval_id = st.get("id") or path.parent.name
-            run_id = st.get("spawn_id")
-            age = time.time() - (st.get("started_at") or 0)
-            if run_id and age < JUDGE_TIMEOUT_S and self._running is None:
-                self._running = eval_id
-                threading.Thread(target=self._resume, args=(eval_id, run_id), daemon=True).start()
-            else:
-                self._status(eval_id, state="failed", finished_at=time.time(),
-                             error="interrupted: the app restarted before the evaluator finished; run it again")
+        out.sort(key=lambda s: (s.get("queued_at") or s.get("started_at") or 0, s.get("seq") or 0), reverse=True)
+        return out
 
-    def _resume(self, eval_id: str, run_id: str) -> None:
+    def list(self, limit: int = 60) -> list[dict[str, Any]]:
+        out = []
+        for st in self.all()[:limit]:
+            report = st.get("report") or {}
+            out.append({k: st.get(k) for k in ("id", "repo", "pr", "model", "effort", "source", "group", "state",
+                                               "queued_at", "started_at", "finished_at", "error", "numbers", "credits",
+                                               "lesson_pr", "comment_url")}
+                       | {"score": (report.get("overall") or {}).get("score"), "verdict": (report.get("overall") or {}).get("verdict")})
+        return out
+
+    def get(self, eval_id: str) -> dict[str, Any]:
+        path = self._dir(eval_id) / "status.json"  # raises ValueError on a bad id
         try:
-            self._judge(eval_id, run_id)
-        except Exception as exc:  # noqa: BLE001
-            self._status(eval_id, state="failed", error=_trunc(str(exc), 400), finished_at=time.time())
-        finally:
-            with self._lock:
-                self._running = None
+            return json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {"error": "unknown eval"}
 
     def running(self) -> str | None:
         return self._running
 
+    def queued(self) -> list[str]:
+        return [s["id"] for s in sorted((s for s in self.all() if s.get("state") == "queued"),
+                                        key=lambda s: (s.get("queued_at") or 0, s.get("seq") or 0))]
+
+    # -- queue
+    def start(self, repo: str, pr: int, model: str = "", effort: str | None = None,
+              source: str = "manual", group: str = "") -> dict[str, Any]:
+        """Queue one eval. It starts at once when nothing else is running."""
+        if effort is None:
+            effort = self.settings()["effort"]
+        with self._lock:
+            self._seq += 1
+            seq = self._seq
+        stamp = time.strftime("%Y%m%d-%H%M%S", time.gmtime())
+        eval_id = f"{repo.split('/')[-1].lower()}-pr{pr}-{stamp}-{seq}"
+        self._status(eval_id, id=eval_id, repo=repo, pr=pr, model=model or DEFAULT_MODEL, effort=effort or "",
+                     source=source if source in SOURCES else "manual", group=group, state="queued",
+                     queued_at=time.time(), seq=seq)
+        self._ensure_worker()
+        self._wake.set()
+        return {"id": eval_id, "state": "queued"}
+
+    def recover(self) -> None:
+        """After a backend restart: resume judging an eval whose run was started, fail
+        one that was collecting, and keep the queued ones queued."""
+        for st in self.all():
+            if st.get("state") not in ("collecting", "judging"):
+                continue
+            eval_id = st["id"]
+            age = time.time() - (st.get("started_at") or 0)
+            if st.get("spawn_id") and age < JUDGE_TIMEOUT_S:
+                self._resume.append((eval_id, st["spawn_id"]))
+            else:
+                self._status(eval_id, state="failed", finished_at=time.time(),
+                             error="interrupted: the app restarted before the evaluator finished; run it again")
+        self._ensure_worker()
+        self._wake.set()
+
     def cancel(self, eval_id: str) -> dict[str, Any]:
         st = self.get(eval_id)
-        if st.get("state") not in ("collecting", "judging"):
+        if st.get("state") not in BUSY:
             return {"error": "eval is not running", "state": st.get("state")}
         self._cancelled.add(eval_id)
         note = ""
@@ -764,98 +893,92 @@ class Evals:
         with self._lock:
             if self._running == eval_id:
                 self._running = None
+        self._wake.set()
         return {"id": eval_id, "state": "cancelled"}
 
-    # -- storage
-    def _dir(self, eval_id: str) -> Path:
-        if not ID_RE.match(eval_id):
-            raise ValueError("bad eval id")
-        return self.root / eval_id
-
-    def _status(self, eval_id: str, **fields: Any) -> dict[str, Any]:
-        path = self._dir(eval_id) / "status.json"
-        try:
-            cur = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            cur = {}
-        cur.update(fields)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(cur, indent=1), encoding="utf-8")
-        os.replace(tmp, path)
-        return cur
-
-    def list(self, limit: int = 40) -> list[dict[str, Any]]:
-        out = []
-        for path in sorted(self.root.glob("*/status.json"), key=lambda p: p.stat().st_mtime, reverse=True)[:limit]:
-            try:
-                st = json.loads(path.read_text(encoding="utf-8"))
-            except (OSError, ValueError):
-                continue
-            report = st.get("report") or {}
-            out.append({k: st.get(k) for k in ("id", "repo", "pr", "model", "state", "started_at", "finished_at", "error", "numbers", "credits")}
-                       | {"score": (report.get("overall") or {}).get("score"), "verdict": (report.get("overall") or {}).get("verdict")})
-        return out
-
-    def get(self, eval_id: str) -> dict[str, Any]:
-        path = self._dir(eval_id) / "status.json"  # raises ValueError on a bad id
-        try:
-            return json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return {"error": "unknown eval"}
-
-    # -- run
-    def start(self, repo: str, pr: int, model: str = "") -> dict[str, Any]:
+    def _ensure_worker(self) -> None:
         with self._lock:
-            if self._running:
-                return {"error": f"eval {self._running} is still running", "code": "busy"}
-            stamp = time.strftime("%Y%m%d-%H%M%S", time.gmtime())
-            eval_id = f"{repo.split('/')[-1].lower()}-pr{pr}-{stamp}"
-            self._running = eval_id
-        self._status(eval_id, id=eval_id, repo=repo, pr=pr, model=model or DEFAULT_MODEL,
-                     state="collecting", started_at=time.time())
-        threading.Thread(target=self._run, args=(eval_id, repo, pr, model), daemon=True).start()
-        return {"id": eval_id, "state": "collecting"}
+            if self._worker and self._worker.is_alive():
+                return
+            self._worker = threading.Thread(target=self._loop, daemon=True)
+            self._worker.start()
 
-    def _run(self, eval_id: str, repo: str, pr: int, model: str = "") -> None:
-        try:
-            pack = self.collect(repo, pr)
-            d = self._dir(eval_id)
-            (d / "pack.md").write_text(pack["markdown"], encoding="utf-8")
-            (d / "prompts.md").write_text(pack["prompts"], encoding="utf-8")
-            (d / "pack.json").write_text(json.dumps(pack["data"], indent=1, default=str), encoding="utf-8")
-            self._status(eval_id, numbers=pack["data"]["numbers"], checks=pack["data"]["checks"],
-                         hops=[{k: h.get(k) for k in ("n", "agent", "kind", "outcome", "duration_ms", "credits", "tool_calls")}
-                               for h in pack["data"]["hops"]],
-                         state="judging", pack_chars=len(pack["markdown"]))
-            problem = self.gateway.problem()
-            if problem:
-                self._status(eval_id, state="collected", error=f"judge not started: {problem}", finished_at=time.time())
-                return
-            task = (
-                f"Evaluate delivery pull request #{pr} of {repo}. The trace pack is "
-                f"{d / 'pack.md'} and the prompts the agents ran with are {d / 'prompts.md'}. "
-                "Read both in full (page through them with offsets), then reply with the JSON report "
-                "your instructions define, in one ```json fence, and nothing after it."
-            )
+    def _loop(self) -> None:
+        while True:
+            job: tuple[str, str | None] | None = None
+            if self._resume:
+                eval_id, run_id = self._resume.pop(0)
+                job = (eval_id, run_id)
+            else:
+                waiting = self.queued()
+                if waiting:
+                    job = (waiting[0], None)
+            if job is None:
+                self._wake.wait(timeout=30)
+                self._wake.clear()
+                continue
+            eval_id, run_id = job
             if eval_id in self._cancelled:
-                return
-            run_id = self.gateway.spawn(task, f"Eval PR #{pr}", model)
-            self._status(eval_id, spawn_id=run_id)
-            self._judge(eval_id, run_id)
-        except Exception as exc:  # noqa: BLE001 - record and free the slot
-            if eval_id not in self._cancelled:
-                self._status(eval_id, state="failed", error=_trunc(str(exc), 400), finished_at=time.time())
-        finally:
+                continue
             with self._lock:
-                if self._running == eval_id:
-                    self._running = None
+                self._running = eval_id
+            try:
+                if run_id:
+                    self._judge(eval_id, run_id)
+                else:
+                    self._run(eval_id)
+            except Exception as exc:  # noqa: BLE001 - record and move on
+                if eval_id not in self._cancelled:
+                    self._status(eval_id, state="failed", error=_trunc(str(exc), 400), finished_at=time.time())
+            finally:
+                with self._lock:
+                    if self._running == eval_id:
+                        self._running = None
+            final = self.get(eval_id)
+            if self.on_done and final.get("state") == "done":
+                try:
+                    self.on_done(final)
+                except Exception:  # noqa: BLE001 - an export never fails the eval
+                    pass
+
+    def _run(self, eval_id: str) -> None:
+        st = self._status(eval_id, state="collecting", started_at=time.time())
+        repo, pr, model, effort = st["repo"], int(st["pr"]), st.get("model") or "", st.get("effort") or ""
+        if model == DEFAULT_MODEL:
+            model = ""
+        pack = self.collect(repo, pr)
+        if eval_id in self._cancelled:
+            return
+        d = self._dir(eval_id)
+        (d / "pack.md").write_text(pack["markdown"], encoding="utf-8")
+        (d / "prompts.md").write_text(pack["prompts"], encoding="utf-8")
+        (d / "pack.json").write_text(json.dumps(pack["data"], indent=1, default=str), encoding="utf-8")
+        self._status(eval_id, numbers=pack["data"]["numbers"], checks=pack["data"]["checks"],
+                     hops=[{k: h.get(k) for k in ("n", "agent", "kind", "outcome", "duration_ms", "credits", "tool_calls")}
+                           for h in pack["data"]["hops"]],
+                     state="judging", pack_chars=len(pack["markdown"]))
+        problem = self.gateway.problem()
+        if problem:
+            self._status(eval_id, state="collected", error=f"judge not started: {problem}", finished_at=time.time())
+            return
+        task = (
+            f"Evaluate delivery pull request #{pr} of {repo}. The trace pack is "
+            f"{d / 'pack.md'} and the prompts the agents ran with are {d / 'prompts.md'}. "
+            "Read both in full (page through them with offsets), then reply with the JSON report "
+            "your instructions define, in one ```json fence, and nothing after it."
+        )
+        if eval_id in self._cancelled:
+            return
+        run_id = self.gateway.spawn(task, f"Eval PR #{pr}", model, effort)
+        self._status(eval_id, spawn_id=run_id)
+        self._judge(eval_id, run_id)
 
     def _judge(self, eval_id: str, run_id: str) -> None:
         """Poll the evaluator run to its end and store the parsed report."""
         d = self._dir(eval_id)
         started = self.get(eval_id).get("started_at") or time.time()
         deadline = started + JUDGE_TIMEOUT_S
+        cap = float(self.settings().get("eval_credit_cap") or 0)
         st: dict[str, Any] = {}
         while time.time() < deadline:
             if eval_id in self._cancelled:
@@ -866,7 +989,16 @@ class Evals:
                 self._status(eval_id, awaiting_approval=waiting)
             if st.get("done") or st.get("status") in ("done", "completed", "failed", "cancelled", "error"):
                 break
-            time.sleep(4)
+            spent = st.get("credits")
+            if cap and isinstance(spent, (int, float)) and spent > cap:
+                try:
+                    self.gateway.cancel(run_id)
+                except Exception:  # noqa: BLE001
+                    pass
+                self._status(eval_id, state="failed", finished_at=time.time(), credits=spent,
+                             error=f"stopped at {spent:.1f} credits: over the {cap:g}-credit cap per eval")
+                return
+            time.sleep(self.poll_s)
         else:
             self._status(eval_id, state="failed", error="judge timed out", finished_at=time.time())
             try:

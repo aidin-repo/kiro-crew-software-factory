@@ -1410,6 +1410,7 @@ FACTORY = Factory()
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import evals  # noqa: E402  (sits beside this file; the backend runs as a script)
+import insights  # noqa: E402
 
 
 def _collect(repo: str, pr: int) -> dict[str, Any]:
@@ -1418,8 +1419,133 @@ def _collect(repo: str, pr: int) -> dict[str, Any]:
     return evals.build_pack(runs, FACTORY.sessions.dir_for_key, repo, pr, Path.home() / ".kiro" / "agents", _gh)
 
 
-EVALS = evals.Evals(DATA_DIR, _collect)
+def _gh_text(args: list[str]) -> str:
+    """``gh`` with plain-text output (PR URLs, comments); raises RuntimeError on failure."""
+    try:
+        out = subprocess.run(["gh", *args], capture_output=True, text=True, timeout=GH_TIMEOUT, check=False)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise RuntimeError(f"gh {' '.join(args[:2])}: {exc}") from exc
+    if out.returncode != 0:
+        raise RuntimeError((out.stderr or out.stdout).strip()[:400] or f"gh exit {out.returncode}")
+    return out.stdout
+
+
+def _on_eval_done(ev: dict[str, Any]) -> None:
+    """Option 7: numbers only, to the CloudWatch agent's local OTLP receiver."""
+    if not EVALS.settings().get("cloudwatch"):
+        return
+    try:
+        code = insights.post_otlp(insights.otlp_metrics(ev))
+        EVALS._status(ev["id"], cloudwatch=f"sent ({code})")
+    except Exception as exc:  # noqa: BLE001 - CloudWatch is optional
+        EVALS._status(ev["id"], cloudwatch=f"not sent: {str(exc)[:160]}")
+
+
+EVALS = evals.Evals(DATA_DIR, _collect, on_done=_on_eval_done)
 EVALS.recover()
+AUTO_EVERY_S = 600
+AUTO_STATE: dict[str, Any] = {"last_check": None, "last_result": ""}
+
+
+def _auto_tick() -> None:
+    """Option 3: queue an eval for each newly merged delivery PR, within the daily credit cap."""
+    st = EVALS.settings()
+    AUTO_STATE["last_check"] = time.time()
+    if not st.get("auto_enabled"):
+        AUTO_STATE["last_result"] = "off"
+        return
+    everything = EVALS.all()
+    spent = insights.credits_today(everything)
+    cap = float(st.get("auto_daily_credits") or 0)
+    if cap and spent >= cap:
+        AUTO_STATE["last_result"] = f"paused: {spent} of {cap:g} credits used today"
+        return
+    if any(e.get("source") == "auto" and e.get("state") in evals.BUSY for e in everything):
+        AUTO_STATE["last_result"] = "an auto eval is still running"
+        return
+    repo = FACTORY.config.repo
+    merged = _gh(["pr", "list", "--state", "merged", "--limit", "30", "--json", "number,mergedAt,headRefName"], repo) or []
+    todo = insights.merged_to_eval(merged, everything, repo, st.get("auto_since"), limit=1)
+    for pr in todo:
+        EVALS.start(repo, pr, st.get("auto_model") or "", source="auto")
+    AUTO_STATE["last_result"] = f"queued #{todo[0]}" if todo else "nothing new merged"
+
+
+def _auto_loop() -> None:
+    while True:
+        try:
+            _auto_tick()
+        except Exception as exc:  # noqa: BLE001 - keep the loop alive
+            AUTO_STATE["last_result"] = f"error: {str(exc)[:200]}"
+        time.sleep(AUTO_EVERY_S)
+
+
+threading.Thread(target=_auto_loop, daemon=True).start()
+
+
+def _eval_post(route: str, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+    """POST routes under /evals. Returns (status, payload)."""
+    repo = str(body.get("repo") or FACTORY.config.repo)
+    if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo):
+        return 400, {"error": "repo must be owner/name"}
+    effort = body.get("effort")
+    if effort is not None and effort not in evals.EFFORTS:
+        return 400, {"error": "unknown effort"}
+    if route == "/evals":
+        try:
+            pr = int(body.get("pr"))
+        except (TypeError, ValueError):
+            return 400, {"error": "pr must be a number"}
+        model = str(body.get("model") or "").strip()
+        if pr <= 0 or not EVALS.valid_model(model):
+            return 400, {"error": "need a PR number and a known model"}
+        return 202, EVALS.start(repo, pr, model, effort)
+    if route == "/evals/settings":
+        res = EVALS.update_settings(body)
+        return (400 if res.get("error") else 200), res
+    if route == "/evals/suite/run":
+        suite = EVALS.settings()["suite"]
+        if not suite:
+            return 400, {"error": "the test set is empty: add PR numbers first"}
+        model = str(body.get("model") or "").strip()
+        if not EVALS.valid_model(model):
+            return 400, {"error": "unknown model"}
+        group = "suite-" + time.strftime("%Y%m%d-%H%M%S", time.gmtime())
+        ids = [EVALS.start(repo, pr, model, effort, source="suite", group=group)["id"] for pr in suite]
+        return 202, {"group": group, "ids": ids}
+    if route == "/evals/judge-check":
+        try:
+            pr = int(body.get("pr"))
+        except (TypeError, ValueError):
+            return 400, {"error": "pr must be a number"}
+        models = [str(m).strip() for m in body.get("models") or []]
+        if len(models) != 2 or models[0] == models[1] or not all(m and EVALS.valid_model(m) for m in models):
+            return 400, {"error": "pick two different known models"}
+        group = "compare-" + time.strftime("%Y%m%d-%H%M%S", time.gmtime())
+        ids = [EVALS.start(repo, pr, m, effort, source="compare", group=group)["id"] for m in models]
+        return 202, {"group": group, "ids": ids}
+    m = re.fullmatch(r"/evals/([a-z0-9][a-z0-9._-]{0,80})/(cancel|lesson|comment)", route)
+    if not m:
+        return 404, {"error": "not found"}
+    eval_id, action = m.group(1), m.group(2)
+    if action == "cancel":
+        return 200, EVALS.cancel(eval_id)
+    ev = EVALS.get(eval_id)
+    if ev.get("state") != "done" or not ev.get("report"):
+        return 409, {"error": "the eval has no finished report"}
+    if action == "comment":
+        url = _gh_text(["pr", "comment", str(ev["pr"]), "--repo", ev["repo"], "--body", insights.pr_comment(ev)]).strip()
+        EVALS._status(eval_id, comment_url=url.splitlines()[-1] if url else "posted")
+        return 200, {"url": url}
+    fid = str(body.get("finding") or "")
+    finding = next((f for f in ev["report"].get("findings") or [] if f.get("id") == fid), None)
+    if not finding:
+        return 400, {"error": f"no finding {fid!r} in this eval"}
+    res = insights.open_lesson_pr(_gh_text, ev["repo"], ev, finding)
+    if res.get("error"):
+        return 400, res
+    EVALS._status(eval_id, lesson_pr=[*(ev.get("lesson_pr") or []), {"finding": fid, **res}])
+    return 200, res
 
 # ---------------------------------------------------------------------------
 # HTTP
@@ -1461,10 +1587,27 @@ class Handler(BaseHTTPRequestHandler):
                 run_id = route[len("/runs/"):-len("/trace")]
                 self._json(200, FACTORY.run_trace(run_id))
             elif route == "/evals":
-                self._json(200, {"evals": EVALS.list(), "running": EVALS.running(),
-                                 "judge_problem": EVALS.gateway.problem(), "repo": FACTORY.config.repo})
+                everything = EVALS.all()
+                self._json(200, {"evals": EVALS.list(), "running": EVALS.running(), "queued": EVALS.queued(),
+                                 "settings": EVALS.settings(), "judge_problem": EVALS.gateway.problem(),
+                                 "repo": FACTORY.config.repo,
+                                 "auto": {**AUTO_STATE, "credits_today": insights.credits_today(everything),
+                                          "every_s": AUTO_EVERY_S}})
             elif route == "/evals/models":
                 self._json(200, EVALS.models())
+            elif route == "/evals/patterns":
+                self._json(200, insights.patterns(EVALS.all()))
+            elif route == "/evals/trends":
+                self._json(200, insights.trends(EVALS.all(), EVALS.settings()["suite"]))
+            elif route == "/evals/compare":
+                from urllib.parse import parse_qs
+
+                q = parse_qs(self.path.split("?", 1)[1] if "?" in self.path else "")
+                a, b = EVALS.get((q.get("a") or [""])[0]), EVALS.get((q.get("b") or [""])[0])
+                if a.get("error") or b.get("error"):
+                    self._json(404, {"error": "unknown eval"})
+                else:
+                    self._json(200, insights.compare(a, b))
             elif route.startswith("/evals/"):
                 try:
                     self._json(200, EVALS.get(route[len("/evals/"):]))
@@ -1491,27 +1634,14 @@ class Handler(BaseHTTPRequestHandler):
                 FACTORY.config.save()
                 FACTORY._cache = None
             self._json(200, {"repo": repo, "repos": FACTORY.known_repos()})
-        elif route.startswith("/evals/") and route.endswith("/cancel"):
+        elif route == "/evals" or route.startswith("/evals/"):
             try:
-                self._json(200, EVALS.cancel(route[len("/evals/"):-len("/cancel")]))
+                code, payload = _eval_post(route, body)
             except ValueError:
-                self._json(400, {"error": "bad eval id"})
-        elif route == "/evals":
-            try:
-                pr = int(body.get("pr"))
-            except (TypeError, ValueError):
-                self._json(400, {"error": "pr must be a number"})
-                return
-            repo = str(body.get("repo") or FACTORY.config.repo)
-            if pr <= 0 or not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo):
-                self._json(400, {"error": "need a PR number and owner/name repo"})
-                return
-            model = str(body.get("model") or "").strip()
-            if not EVALS.valid_model(model):
-                self._json(400, {"error": f"unknown model {model[:80]!r}"})
-                return
-            res = EVALS.start(repo, pr, model)
-            self._json(409 if res.get("code") == "busy" else 202, res)
+                code, payload = 400, {"error": "bad eval id"}
+            except RuntimeError as exc:
+                code, payload = 502, {"error": str(exc)[:500]}
+            self._json(code, payload)
         else:
             self._json(404, {"error": "not found"})
 

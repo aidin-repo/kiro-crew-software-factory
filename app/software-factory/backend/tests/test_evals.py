@@ -174,9 +174,10 @@ class FakeGateway:
     def problem(self):
         return ""
 
-    def spawn(self, task, label, model=""):
+    def spawn(self, task, label, model="", effort=""):
         self.tasks.append(task)
         self.models_used = getattr(self, "models_used", []) + [model]
+        self.efforts_used = getattr(self, "efforts_used", []) + [effort]
         return "run_1"
 
     def models(self):
@@ -198,7 +199,7 @@ def wait_done(runner, eval_id):
 
     for _ in range(200):
         st = runner.get(eval_id)
-        if st.get("state") not in ("collecting", "judging"):
+        if st.get("state") not in ("queued", "collecting", "judging"):
             return st
         time.sleep(0.02)
     raise AssertionError("eval did not finish")
@@ -281,7 +282,7 @@ def test_cancel_stops_the_judge_and_frees_the_slot(tmp_path):
     import time
 
     gw = SlowGateway()
-    runner = evals.Evals(tmp_path, fake_collect, gateway=gw)
+    runner = evals.Evals(tmp_path, fake_collect, gateway=gw, poll_s=0.02)
     eval_id = runner.start("o/r", 7)["id"]
     for _ in range(200):
         if runner.get(eval_id).get("awaiting_approval"):
