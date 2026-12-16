@@ -51,6 +51,8 @@ PACK_MAX_CHARS = 400_000
 #: A gap between two hops longer than this is time the pipeline waited.
 WAIT_GAP_S = 180
 JUDGE_TIMEOUT_S = 45 * 60
+#: Tool calls one evaluator run may make. Reading a 200k-character pack takes about 20.
+MAX_JUDGE_TOOL_CALLS = 60
 
 REFUSAL_RE = re.compile(
     r"declined|refused|denied|rejected|not permitted|could not be tokenized|programs cannot be enumerated|"
@@ -657,7 +659,7 @@ class Gateway:
             # run parks on the owner's spawn-approval prompt and the eval never starts.
             # The evaluator's tools are read, glob and grep only, so auto approves reads.
             "approval_mode": "auto",
-            "task": task, "agent": EVALUATOR_AGENT, "label": label[:80], "max_turns": 120,
+            "task": task, "agent": EVALUATOR_AGENT, "label": label[:80], "max_turns": MAX_JUDGE_TOOL_CALLS,
             "include_memory": False, "include_lessons": False, "include_project": False,
         })
         run_id = res.get("id") or ""
@@ -1010,8 +1012,16 @@ class Evals:
         (d / "judge.txt").write_text(result, encoding="utf-8")
         report = parse_report(result)
         if report is None:
-            self._status(eval_id, state="failed", error=_trunc(st.get("error") or "judge reply had no JSON report", 400),
-                         finished_at=time.time(), credits=st.get("credits"))
+            last = result.strip().splitlines()[-1] if result.strip() else ""
+            reason = st.get("error") or (
+                "the judge model ended without its JSON report"
+                + (f" (last words: {_trunc(last, 160)})" if last else " (empty reply)")
+                + ". Try another model."
+            )
+            spent = st.get("credits")
+            if cap and isinstance(spent, (int, float)) and spent > cap:
+                reason += f" It used {spent:.1f} credits, over the {cap:g}-credit cap: the cap is checked between updates, and this run sent none until it ended."
+            self._status(eval_id, state="failed", error=_trunc(reason, 600), finished_at=time.time(), credits=spent)
             return
         self._status(eval_id, state="done", report=report, finished_at=time.time(),
                      credits=st.get("credits"), judge_elapsed=st.get("elapsed"))

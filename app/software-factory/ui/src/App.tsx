@@ -1046,7 +1046,7 @@ function EvalsView({ state, api }: { state: State; api: ReturnType<typeof useApp
                 <td>{fmtTime(r.queued_at ?? r.started_at)}</td>
                 <td className="sf-mono">{r.model || '–'}{r.effort ? ` · ${r.effort}` : ''}</td>
                 <td>{r.source || 'manual'}</td>
-                <td><Pill tone={stateTone(r.state)}>{(r.state === 'collecting' || r.state === 'judging') && <span className="sf-dot sf-pulse" style={{ background: 'var(--accent)', width: 7, height: 7 }} />}{r.state}</Pill></td>
+                <td><Pill tone={stateTone(r.state)}>{(r.state === 'collecting' || r.state === 'judging') && <span className="sf-dot sf-pulse" style={{ background: 'var(--accent)', width: 7, height: 7 }} />}{r.state}</Pill>{r.error && !evalBusy(r.state) && <div title={r.error} style={{ fontSize: 11, color: r.state === 'failed' ? 'var(--danger)' : 'var(--muted)', maxWidth: 260, marginTop: 3, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.error}</div>}</td>
                 <td>{r.score != null ? <b style={{ color: scoreTone(r.score) }}>{r.score}</b> : '–'} {r.verdict && <span style={{ color: 'var(--muted)', fontSize: 11 }}>{r.verdict}</span>}</td>
                 <td>{r.numbers?.runs ?? '–'}</td>
                 <td>{r.numbers ? r.numbers.credits.toFixed(1) : '–'}</td>
