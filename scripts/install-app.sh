@@ -15,10 +15,14 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 APP_DIR="$ROOT/app/software-factory"
 NAME="software-factory"
 
+source "$ROOT/scripts/install-common.sh"
+require_config_base64 || exit 1
+
 quiet() { grep -vE "DEBUG|INFO kiro_crew|Cannot restrict" || true; }
 die() { echo "error: $*" >&2; exit 1; }
 
 command -v kirocrew >/dev/null 2>&1 || die "kirocrew is not on PATH; this must run on the gateway host"
+command -v python3 >/dev/null 2>&1 || die "python3 is required to configure the app"
 command -v npm >/dev/null 2>&1 || die "npm is required to build the page (Node 18 or newer)"
 command -v gh >/dev/null 2>&1 || echo "warning: gh not found; the app needs a logged-in gh to read the repository" >&2
 
