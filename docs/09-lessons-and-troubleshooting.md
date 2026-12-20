@@ -186,3 +186,28 @@ for l in sys.stdin:
 - A per-repository Node version for the agents (today the machine's `/usr/bin/node` must match the repo's CI major; nvm is refused in unattended turns).
 - `fetch-depth: 0` on the review and gate checkouts so `git diff origin/main` works in the worktree.
 - A line in the PR body naming the mate, since GitHub shows your account as the author.
+
+## Installer uses an older Kiro Crew CLI
+
+If setup reports that `config set --value-base64` is unsupported, check
+`command -v kirocrew` and `kirocrew --version` in the same terminal. The terminal
+may use an older pip installation even when the desktop app is current. Setup
+and app installation now stop before changing anything when this option is absent.
+
+On macOS, use the desktop app's bundled CLI for this terminal:
+
+```bash
+export PATH="/Applications/KiroCrew.app/Contents/Resources/backend-dist/kirocrew-backend/bin:$PATH"
+hash -r
+kirocrew --version
+```
+
+From the factory clone, re-run `scripts/setup-gateway.sh`, then
+`REPO=OWNER/REPO scripts/install-app.sh`. An app installed before the failure is
+updated in place. These commands grant unattended tool rules and execution trust
+to this app; run them in your own terminal.
+
+Git's named credential helpers, such as `osxkeychain`, resolve as
+`git-credential-osxkeychain` through Git's executable directory or `PATH`.
+They are not missing merely because `osxkeychain` is not an absolute path.
+The check verifies program availability only, not stored GitHub credentials.

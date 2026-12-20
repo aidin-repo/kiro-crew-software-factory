@@ -18,6 +18,9 @@
 #        FIX=1 scripts/setup-gateway.sh      # also run the printed sudo/ln commands
 set -uo pipefail
 
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/install-common.sh"
+require_config_base64 || exit 1
+
 CHECK_ONLY=0
 [[ "${1:-}" == "--check" ]] && CHECK_ONLY=1
 FIX="${FIX:-0}"
@@ -76,10 +79,10 @@ elif [[ "$CHECK_ONLY" == "1" ]]; then
   fail "$MISSING rule(s) missing from $CONFIG"
   todo "kirocrew config set hooks --value-base64=$B64"
 else
-  if kirocrew config set hooks --value-base64="$B64" >/dev/null 2>&1; then
+  if kirocrew config set hooks --value-base64="$B64"; then
     pass "wrote $MISSING new rule(s) to $CONFIG (hot-reloaded, no restart needed)"
   else
-    fail "could not write $CONFIG (are you inside an agent sandbox? run this from your own terminal)"
+    fail "could not write $CONFIG; see the CLI error above (run from your own terminal)"
     todo "kirocrew config set hooks --value-base64=$B64"
   fi
 fi
@@ -158,11 +161,10 @@ if [[ -z "$HELPER" ]]; then
 elif [[ -n "$GH" && "$HELPER" == *"$GH"* ]]; then
   pass "helper uses $GH"
 else
-  HELPER_PATH="$(sed -E 's/^!//; s/ .*$//' <<<"$HELPER")"
-  if [[ -x "$HELPER_PATH" ]]; then
-    warn "helper uses $HELPER_PATH, not $GH; fine if both work, but re-run gh auth setup-git after moving gh"
+  if credential_helper_exists "$HELPER"; then
+    warn "git credential helper is available; this does not verify GitHub authentication"
   else
-    fail "helper points at $HELPER_PATH, which does not exist (gh was moved)"
+    fail "configured git credential helper program is missing"
     todo "gh auth setup-git"
     [[ "$FIX" == "1" ]] && gh auth setup-git && echo "        applied"
   fi

@@ -4,6 +4,8 @@
 # Usage: scripts/preflight.sh OWNER/REPO
 set -u
 
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/install-common.sh"
+
 REPO="${1:-}"
 if [[ -z "$REPO" || "$REPO" != */* ]]; then
   echo "Usage: $0 OWNER/REPO" >&2
@@ -114,9 +116,9 @@ for prog in gh git node npm npx shasum; do
        fi ;;
   esac
 done
-HELPER="$(git config --get-urlmatch credential.helper https://github.com 2>/dev/null | tail -n 1 | sed -E 's/^!//; s/ .*$//')"
-if [[ -n "$HELPER" && ! -x "$HELPER" && "$HELPER" != "" ]]; then
-  fail "git credential helper points at $HELPER, which does not exist (run: gh auth setup-git)"
+HELPER="$(git config --get-urlmatch credential.helper https://github.com 2>/dev/null | tail -n 1)"
+if [[ -n "$HELPER" ]] && ! credential_helper_exists "$HELPER"; then
+  fail "configured git credential helper program is missing (run: gh auth setup-git)"
 fi
 
 echo "Kiro Crew gateway"
